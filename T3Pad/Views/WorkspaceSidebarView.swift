@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct WorkspaceSidebarView: View {
     @Bindable var workspace: WorkspaceManager
@@ -7,106 +6,156 @@ struct WorkspaceSidebarView: View {
     @Binding var selectedTab: WorkspaceTab
     @Binding var showGitHubSync: Bool
     @Binding var showSettings: Bool
+    var onOpenNewProject: () -> Void
+    var onRevealCodePane: () -> Void
 
     @State private var searchText: String = ""
-    @State private var showNewProjectAlert: Bool = false
-    @State private var newProjectName: String = ""
     @State private var showNewFileAlert: Bool = false
-    @State private var newFilePath: String = "src/NowyKomponent.tsx"
-    @State private var showDocumentImporter: Bool = false
-    @State private var importStatusMessage: String?
+    @State private var newFilePath: String = "NowyPlik.swift"
+    @State private var showNewFolderAlert: Bool = false
+    @State private var newFolderPath: String = "Sources"
+    @State private var renameTargetPath: String?
+    @State private var renameNewPath: String = ""
 
     private var filteredFiles: [WorkspaceFileNode] {
-        if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return workspace.files
-        }
-        return workspace.files.filter {
-            $0.relativePath.localizedCaseInsensitiveContains(searchText)
-        }
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return workspace.files }
+        return workspace.files.filter { $0.relativePath.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private var pinnedProjects: [WorkspaceProject] {
+        workspace.projects.filter(\.pinned)
+    }
+
+    private var pinnedThreads: [T3SyncedThread] {
+        bridge.threads.filter(\.isPinned)
+    }
+
+    private var pinnedFiles: [WorkspaceFileNode] {
+        workspace.files.filter { !$0.isDirectory && workspace.pinnedFilePaths.contains($0.relativePath) }
     }
 
     var body: some View {
-        List {
-            if bridge.isPaired {
-                Section("Wątki PC T3 Code (\(bridge.threads.count))") {
-                    ForEach(bridge.threads.prefix(12)) { thread in
-                        Button {
-                            Task {
-                                await bridge.selectThread(thread)
+        VStack(spacing: 0) {
+            // Sticky top "+ Nowy projekt" button above all sections
+            Button {
+                onOpenNewProject()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                    Text("+ Nowy projekt")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(T3Theme.accentPurple)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .background(T3Theme.background)
+
+            List {
+                // Sekcja 1: Przypięte
+                Section("Przypięte") {
+                    if pinnedProjects.isEmpty && pinnedThreads.isEmpty && pinnedFiles.isEmpty {
+                        Text("Brak przypiętych elementów (przesuń palcem, aby przypiąć).")
+                            .font(.caption2)
+                            .foregroundStyle(T3Theme.textSecondary)
+                    } else {
+                        ForEach(pinnedProjects) { proj in
+                            Button {
+                                bridge.selectedThreadId = nil
+                                workspace.selectProject(proj)
                                 selectedTab = .codeAndAI
+                            } label: {
+                                Label(proj.name, systemImage: "pin.fill")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(T3Theme.accentAmber)
                             }
+                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing) {
+                                Button("Odepnij") { workspace.togglePinProject(proj.id) }.tint(.orange)
+                            }
+                        }
+
+                        ForEach(pinnedThreads) { thread in
+                            threadRow(thread)
+                        }
+
+                        ForEach(pinnedFiles) { node in
+                            fileRow(node)
+                        }
+                    }
+                }
+
+                // Sekcja 2: iPad (wszystkie lokalne projekty na iPadzie, 100% offline)
+                Section("iPad") {
+                    ForEach(workspace.projects) { project in
+                        Button {
+                            bridge.selectedThreadId = nil
+                            workspace.selectProject(project)
+                            selectedTab = .codeAndAI
                         } label: {
                             HStack(spacing: 8) {
-                                if thread.isRunning {
-                                    ProgressView()
-                                        .controlSize(.mini)
-                                } else if thread.isPinned {
-                                    Image(systemName: "pin.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(T3Theme.accentAmber)
-                                } else {
-                                    Image(systemName: thread.isSettled ? "checkmark.seal.fill" : "bubble.left.and.bubble.right")
-                                        .font(.caption2)
-                                        .foregroundStyle(thread.isSettled ? T3Theme.accentTeal : T3Theme.textSecondary)
-                                }
-
+                                Image(systemName: workspace.activeProject?.id == project.id ? "ipad.landscape" : "folder.fill")
+                                    .foregroundStyle(workspace.activeProject?.id == project.id ? T3Theme.accentTeal : T3Theme.accentPurple)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(thread.title)
-                                        .font(.caption.weight(bridge.selectedThreadId == thread.id ? .bold : .medium))
+                                    Text(project.name)
+                                        .font(.subheadline.weight(workspace.activeProject?.id == project.id ? .semibold : .regular))
                                         .foregroundStyle(T3Theme.textPrimary)
-                                        .lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        Text(thread.accountBadge)
-                                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1)
-                                            .background(T3Theme.accentPurple.opacity(0.25))
-                                            .clipShape(Capsule())
-                                        Text(thread.modelId)
-                                            .font(.system(size: 9, design: .monospaced))
-                                            .foregroundStyle(T3Theme.textSecondary)
-                                            .lineLimit(1)
-                                    }
+                                    Text(project.storageSubfolder == "Projects" ? "Documents/Projects" : "Documents/Workspaces")
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundStyle(T3Theme.textSecondary)
                                 }
-
                                 Spacer()
-
-                                Text(thread.relativeTimeLabel)
-                                    .font(.system(.caption2, design: .monospaced))
-                                    .foregroundStyle(T3Theme.textSecondary)
+                                if workspace.activeProject?.id == project.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(T3Theme.accentTeal)
+                                }
                             }
                         }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing) {
                             Button {
-                                Task { await bridge.organizeThread(thread.id, action: thread.isSettled ? "unsettle" : "settle") }
+                                workspace.togglePinProject(project.id)
                             } label: {
-                                Label(thread.isSettled ? "Unsettle" : "Settle", systemImage: "checkmark.seal")
-                            }
-                            .tint(T3Theme.accentTeal)
-
-                            Button {
-                                Task { await bridge.organizeThread(thread.id, action: thread.isPinned ? "unpin" : "pin") }
-                            } label: {
-                                Label(thread.isPinned ? "Odepnij" : "Przypnij", systemImage: "pin")
+                                Label(project.pinned ? "Odepnij" : "Przypnij", systemImage: "pin")
                             }
                             .tint(T3Theme.accentAmber)
                         }
                     }
                 }
 
-                if !bridge.projects.isEmpty {
-                    Section("Projekty PC (\(bridge.hostName))") {
+                // Sekcja 3: z t3code (projekty i wątki zsynchronizowane z PC)
+                Section {
+                    if !bridge.isPaired {
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Label("Sparuj z komputerem PC (w Ustawieniach)", systemImage: "link.badge.plus")
+                                .font(.caption)
+                                .foregroundStyle(T3Theme.accentPurple)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
                         ForEach(bridge.projects) { proj in
                             Button {
                                 Task {
                                     await bridge.loadRemoteFiles(projectId: proj.id, subPath: "")
                                     await bridge.loadRemoteDiff(projectId: proj.id)
+                                    onRevealCodePane()
                                 }
                             } label: {
-                                HStack {
-                                    Image(systemName: "externaldrive.connected.to.line.below")
-                                        .foregroundStyle(T3Theme.accentTeal)
+                                HStack(spacing: 8) {
+                                    Image(systemName: "desktopcomputer")
+                                        .foregroundStyle(bridge.isConnected ? T3Theme.accentTeal : T3Theme.textSecondary)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(proj.title)
                                             .font(.subheadline.weight(.semibold))
@@ -132,7 +181,7 @@ struct WorkspaceSidebarView: View {
                             .buttonStyle(.plain)
                         }
 
-                        ForEach(bridge.remoteFiles.prefix(40)) { entry in
+                        ForEach(bridge.remoteFiles.prefix(25)) { entry in
                             Button {
                                 if let pid = bridge.selectedProjectId {
                                     Task {
@@ -140,6 +189,7 @@ struct WorkspaceSidebarView: View {
                                         await bridge.openRemoteFile(projectId: pid, entry: entry)
                                         if !entry.isDirectory {
                                             selectedTab = .codeAndAI
+                                            onRevealCodePane()
                                         }
                                     }
                                 }
@@ -154,149 +204,77 @@ struct WorkspaceSidebarView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                    }
-                }
-            }
 
-            Section("Projekty (Pliki / Files)") {
-                Picker("Aktywny projekt", selection: Binding(
-                    get: { workspace.activeProject?.id ?? UUID() },
-                    set: { id in
-                        if let proj = workspace.projects.first(where: { $0.id == id }) {
-                            workspace.selectProject(proj)
+                        ForEach(bridge.threads.prefix(8)) { thread in
+                            threadRow(thread)
                         }
                     }
-                )) {
-                    ForEach(workspace.projects) { project in
-                        Text(project.name).tag(project.id)
+                } header: {
+                    HStack {
+                        Text("z t3code")
+                        Spacer()
+                        Circle()
+                            .fill(bridge.isConnected ? T3Theme.accentTeal : T3Theme.accentAmber)
+                            .frame(width: 7, height: 7)
+                        Text(bridge.isConnected ? "PC Host" : "Offline")
+                            .font(.caption2)
+                            .foregroundStyle(T3Theme.textSecondary)
                     }
                 }
 
-                HStack {
-                    Button {
-                        showNewProjectAlert = true
-                    } label: {
-                        Label("Nowy projekt", systemImage: "folder.badge.plus")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button {
-                        showDocumentImporter = true
-                    } label: {
-                        Label("Importuj z Files", systemImage: "square.and.arrow.down")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                if let importStatusMessage {
-                    Text(importStatusMessage)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                ForEach(filteredFiles) { node in
-                    if node.isDirectory {
-                        Label(node.relativePath, systemImage: "folder.fill")
-                            .foregroundStyle(.secondary)
-                            .font(.subheadline)
-                    } else {
-                        Button {
-                            Task {
-                                await workspace.openFile(relativePath: node.relativePath)
-                                selectedTab = .codeAndAI
-                            }
-                        } label: {
+                // Sekcja 4: Pliki i projekty z iPada
+                Section {
+                    ForEach(filteredFiles) { node in
+                        if node.isDirectory {
                             HStack {
-                                Image(systemName: iconForFile(node))
-                                    .foregroundStyle(node.isBinary ? .orange : .accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(node.relativePath)
-                                        .font(.system(.subheadline, design: .monospaced))
-                                        .lineLimit(1)
-                                    Text(ByteCountFormatter.string(fromByteCount: node.sizeBytes, countStyle: .file))
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Label(node.relativePath, systemImage: "folder.fill")
+                                    .foregroundStyle(T3Theme.accentPurple)
+                                    .font(.subheadline)
                                 Spacer()
-                                if workspace.selectedFilePath == node.relativePath {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Color.accentColor)
-                                }
                             }
+                            .swipeActions(edge: .trailing) {
+                                Button("Zmień nazwę") {
+                                    renameTargetPath = node.relativePath
+                                    renameNewPath = node.relativePath
+                                }
+                                .tint(T3Theme.accentBlue)
+                            }
+                        } else {
+                            fileRow(node)
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Pliki i projekty z iPada (\(filteredFiles.count))")
+                        Spacer()
+                        Button {
+                            showNewFolderAlert = true
+                        } label: {
+                            Image(systemName: "folder.badge.plus")
                         }
                         .buttonStyle(.plain)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                Task {
-                                    await workspace.deleteWorkspaceFile(relativePath: node.relativePath)
-                                }
-                            } label: {
-                                Label("Usuń", systemImage: "trash")
-                            }
-                        }
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Pliki (\(filteredFiles.count))")
-                    Spacer()
-                    Button {
-                        showNewFileAlert = true
-                    } label: {
-                        Image(systemName: "doc.badge.plus")
-                    }
-                    .buttonStyle(.plain)
-                    Button {
-                        Task { await workspace.refreshFiles() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            Section("Środowisko sprzętowe") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("iPad (A16 · 6 GB RAM)", systemImage: "cpu")
-                        .font(.caption.weight(.semibold))
-                    Text("AI routing: BYOK Cloud API (limit odczytu plików: 500 KB). Foldery widoczne bezpośrednio w aplikacji Pliki (Files).")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    if let fullName = workspace.activeProject?.githubFullName {
                         Button {
-                            showGitHubSync = true
+                            showNewFileAlert = true
                         } label: {
-                            Label(fullName, systemImage: "arrow.triangle.branch")
-                                .font(.caption)
+                            Image(systemName: "doc.badge.plus")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        .buttonStyle(.plain)
+                        Button {
+                            Task { await workspace.refreshFiles() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .padding(.vertical, 4)
             }
+            .searchable(text: $searchText, prompt: "Szukaj pliku lub projektu...")
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(T3Theme.background)
         }
-        .searchable(text: $searchText, prompt: "Szukaj pliku w projekcie...")
-        .listStyle(.sidebar)
-        .alert("Nowy projekt lokalny", isPresented: $showNewProjectAlert) {
-            TextField("Nazwa projektu", text: $newProjectName)
-            Button("Anuluj", role: .cancel) { newProjectName = "" }
-            Button("Utwórz") {
-                let name = newProjectName.trimmingCharacters(in: .whitespacesAndNewlines)
-                newProjectName = ""
-                guard !name.isEmpty else { return }
-                Task {
-                    _ = await workspace.createProject(name: name)
-                }
-            }
-        } message: {
-            Text("Folder zostanie utworzony w Documents/Workspaces i udostępniony w aplikacji Pliki.")
-        }
-        .alert("Nowy plik w workspace", isPresented: $showNewFileAlert) {
+        .background(T3Theme.background)
+        .alert("Nowy plik na iPadzie", isPresented: $showNewFileAlert) {
             TextField("Ścieżka względna, np. src/Hero.tsx", text: $newFilePath)
             Button("Anuluj", role: .cancel) {}
             Button("Utwórz") {
@@ -305,21 +283,148 @@ struct WorkspaceSidebarView: View {
                 Task {
                     await workspace.createNewFile(relativePath: path)
                     selectedTab = .codeAndAI
+                    onRevealCodePane()
                 }
             }
         }
-        .sheet(isPresented: $showDocumentImporter) {
-            DocumentImportPicker(
-                contentTypes: [.folder, .item, .sourceCode, .plainText],
-                allowsMultiple: true
-            ) { urls in
-                showDocumentImporter = false
-                guard !urls.isEmpty else { return }
-                Task {
-                    let count = await workspace.importPickedDocuments(urls)
-                    importStatusMessage = "Zaimportowano \(count) plików do projektu."
+        .alert("Nowy folder na iPadzie", isPresented: $showNewFolderAlert) {
+            TextField("Nazwa folderu, np. Sources/Utils", text: $newFolderPath)
+            Button("Anuluj", role: .cancel) {}
+            Button("Utwórz") {
+                let path = newFolderPath.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !path.isEmpty else { return }
+                Task { await workspace.createFolder(relativePath: path) }
+            }
+        }
+        .alert("Zmień nazwę", isPresented: Binding(
+            get: { renameTargetPath != nil },
+            set: { if !$0 { renameTargetPath = nil } }
+        )) {
+            TextField("Nowa nazwa / ścieżka", text: $renameNewPath)
+            Button("Anuluj", role: .cancel) { renameTargetPath = nil }
+            Button("Zapisz") {
+                if let old = renameTargetPath {
+                    let next = renameNewPath.trimmingCharacters(in: .whitespacesAndNewlines)
+                    renameTargetPath = nil
+                    guard !next.isEmpty, next != old else { return }
+                    Task { await workspace.renameWorkspaceItem(from: old, to: next) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func fileRow(_ node: WorkspaceFileNode) -> some View {
+        Button {
+            Task {
+                await workspace.openFile(relativePath: node.relativePath)
+                selectedTab = .codeAndAI
+                onRevealCodePane()
+            }
+        } label: {
+            HStack {
+                Image(systemName: iconForFile(node))
+                    .foregroundStyle(node.isBinary ? .orange : T3Theme.accentTeal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(node.relativePath)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .lineLimit(1)
+                    Text(ByteCountFormatter.string(fromByteCount: node.sizeBytes, countStyle: .file))
+                        .font(.caption2)
+                        .foregroundStyle(T3Theme.textSecondary)
+                }
+                Spacer()
+                if workspace.selectedFilePath == node.relativePath {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(T3Theme.accentPurple)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                Task { await workspace.deleteWorkspaceFile(relativePath: node.relativePath) }
+            } label: {
+                Label("Usuń", systemImage: "trash")
+            }
+
+            Button {
+                renameTargetPath = node.relativePath
+                renameNewPath = node.relativePath
+            } label: {
+                Label("Zmień nazwę", systemImage: "pencil")
+            }
+            .tint(T3Theme.accentBlue)
+
+            Button {
+                workspace.togglePinFile(node.relativePath)
+            } label: {
+                Label(workspace.pinnedFilePaths.contains(node.relativePath) ? "Odepnij" : "Przypnij", systemImage: "pin")
+            }
+            .tint(T3Theme.accentAmber)
+        }
+    }
+
+    @ViewBuilder
+    private func threadRow(_ thread: T3SyncedThread) -> some View {
+        Button {
+            Task {
+                await bridge.selectThread(thread)
+                selectedTab = .codeAndAI
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if thread.isRunning {
+                    ProgressView().controlSize(.mini)
+                } else if thread.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                        .foregroundStyle(T3Theme.accentAmber)
+                } else {
+                    Image(systemName: thread.isSettled ? "checkmark.seal.fill" : "bubble.left.and.bubble.right")
+                        .font(.caption2)
+                        .foregroundStyle(thread.isSettled ? T3Theme.accentTeal : T3Theme.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(thread.title)
+                        .font(.caption.weight(bridge.selectedThreadId == thread.id ? .bold : .medium))
+                        .foregroundStyle(T3Theme.textPrimary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(thread.accountBadge)
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(T3Theme.accentPurple.opacity(0.25))
+                            .clipShape(Capsule())
+                        Text(thread.modelId)
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(T3Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                Text(thread.relativeTimeLabel)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(T3Theme.textSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button {
+                Task { await bridge.organizeThread(thread.id, action: thread.isSettled ? "unsettle" : "settle") }
+            } label: {
+                Label(thread.isSettled ? "Unsettle" : "Settle", systemImage: "checkmark.seal")
+            }
+            .tint(T3Theme.accentTeal)
+
+            Button {
+                Task { await bridge.organizeThread(thread.id, action: thread.isPinned ? "unpin" : "pin") }
+            } label: {
+                Label(thread.isPinned ? "Odepnij" : "Przypnij", systemImage: "pin")
+            }
+            .tint(T3Theme.accentAmber)
         }
     }
 
@@ -328,6 +433,7 @@ struct WorkspaceSidebarView: View {
         let ext = URL(fileURLWithPath: node.relativePath).pathExtension.lowercased()
         switch ext {
         case "tsx", "ts", "jsx", "js": return "curlybraces"
+        case "swift": return "swift"
         case "html", "css": return "safari"
         case "py": return "terminal"
         case "json", "yml", "yaml": return "doc.badge.gearshape"

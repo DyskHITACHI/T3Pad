@@ -530,9 +530,38 @@ class T3PadSimulationTests(unittest.TestCase):
             usage_res = json.loads(urllib.request.urlopen(usage_req).read().decode("utf-8"))
             self.assertEqual(usage_res["headlineTotalTokens"], 5500)
             self.assertAlmostEqual(usage_res["headlineCostUsd"], 12.5, places=4)
+
+            oauth_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/oauth-sessions",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            oauth_res = json.loads(urllib.request.urlopen(oauth_req).read().decode("utf-8"))
+            self.assertIn("oauthSessions", oauth_res)
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_08_ipad_direct_oauth_and_3mode_layout_audit(self):
+        oauth_swift = (T3PAD_DIR / "Services" / "AI" / "OAuthSessionService.swift").read_text("utf-8")
+        self.assertIn("refresh_token", oauth_swift)
+        self.assertIn("oauth2.googleapis.com/token", oauth_swift)
+        self.assertIn("auth.openai.com/oauth/token", oauth_swift)
+
+        new_proj = (T3PAD_DIR / "Views" / "NewProjectSheet.swift").read_text("utf-8")
+        self.assertIn("Documents/Projects", new_proj)
+
+        sidebar = (T3PAD_DIR / "Views" / "WorkspaceSidebarView.swift").read_text("utf-8")
+        for needle in ["+ Nowy projekt", 'Section("Przypięte")', 'Section("iPad")', 'Text("z t3code")', "Pliki i projekty z iPada"]:
+            self.assertIn(needle, sidebar)
+
+        code_view = (T3PAD_DIR / "Views" / "CodeAndAgentView.swift").read_text("utf-8")
+        self.assertIn("iPad Direct", code_view)
+        self.assertIn("PC Host", code_view)
+        self.assertIn("DragGesture", code_view)
+
+        root_view = (T3PAD_DIR / "Views" / "RootSplitView.swift").read_text("utf-8")
+        self.assertIn("WorkspaceLayoutMode", root_view)
+        self.assertIn("nextMode", root_view)
 
 
 if __name__ == "__main__":

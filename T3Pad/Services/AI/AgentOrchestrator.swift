@@ -7,6 +7,7 @@ final class AgentOrchestrator {
     var selectedProvider: AIProvider = .gemini
     var selectedModel: String = AIProvider.gemini.defaultModel
     var selectedThinkingLevel: ThinkingLevel = .high
+    var activeAccountInstanceID: String = "antigravity_2"
     var tasks: [AgentTaskItem] = []
     var messages: [ChatMessage] = []
     var isRunning: Bool = false
@@ -199,21 +200,42 @@ final class AgentOrchestrator {
 
         var currentProvider = tasks[idx].provider
         var currentModel = tasks[idx].model
-        var currentKey = await KeychainStore.shared.loadSecret(for: currentProvider.keychainKey) ?? ""
+        var currentAccountInstance = activeAccountInstanceID
+        var useOAuthBearer = false
+        var currentAccountID: String? = nil
+        var currentKey = ""
 
-        if currentKey.isEmpty, catalog.autoFailoverEnabled,
-           let fallback = await nextFailoverCandidate(excluding: [], catalog: catalog) {
-            currentProvider = fallback.provider
-            currentModel = fallback.model
-            currentKey = fallback.apiKey
-            if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
-                tasks[currentIdx].provider = currentProvider
-                tasks[currentIdx].model = currentModel
+        if let oauthCred = await OAuthSessionService.shared.validCredential(for: currentAccountInstance) {
+            currentProvider = oauthCred.aiProvider
+            useOAuthBearer = true
+            currentAccountID = oauthCred.accountId.isEmpty ? nil : oauthCred.accountId
+            currentKey = oauthCred.accessToken
+        } else if let fallbackOAuth = await OAuthSessionService.shared.firstFallbackCredential(
+            matchingDriver: activeAccountDriverKind(currentAccountInstance),
+            excluding: []
+        ) {
+            currentAccountInstance = fallbackOAuth.providerInstanceId
+            currentProvider = fallbackOAuth.aiProvider
+            useOAuthBearer = true
+            currentAccountID = fallbackOAuth.accountId.isEmpty ? nil : fallbackOAuth.accountId
+            currentKey = fallbackOAuth.accessToken
+        } else {
+            currentKey = await KeychainStore.shared.loadSecret(for: currentProvider.keychainKey) ?? ""
+            if currentKey.isEmpty, catalog.autoFailoverEnabled,
+               let fallback = await nextFailoverCandidate(excluding: [], catalog: catalog) {
+                currentProvider = fallback.provider
+                currentModel = fallback.model
+                currentKey = fallback.apiKey
             }
         }
 
+        if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+            tasks[currentIdx].provider = currentProvider
+            tasks[currentIdx].model = currentModel
+        }
+
         guard !currentKey.isEmpty else {
-            let errText = LLMClientError.missingAPIKey(currentProvider).localizedDescription
+            let errText = "Brak aktywnej sesji OAuth z PC (AN/A2/A3/CO/C2/Claude) oraz brak zapasowego klucza API. Sparuj iPada z mostkiem PC lub dodaj klucz w Ustawieniach."
             tasks[idx].status = .failed
             tasks[idx].summary = errText
             tasks[idx].updatedAt = Date()
@@ -282,6 +304,9 @@ final class AgentOrchestrator {
                     provider: &currentProvider,
                     model: &currentModel,
                     apiKey: &currentKey,
+                    accountInstanceID: &currentAccountInstance,
+                    useOAuthBearer: &useOAuthBearer,
+                    accountID: &currentAccountID,
                     taskID: taskID,
                     systemPrompt: systemPrompt,
                     turns: turns,
@@ -433,19 +458,30 @@ final class AgentOrchestrator {
         }
     }
 
+    private func activeAccountDriverKind(_ instanceID: String) -> String {
+        if instanceID.hasPrefix("codex") { return "codex" }
+        if instanceID.hasPrefix("claude") { return "claudeAgent" }
+        return "antigravity"
+    }
+
     private func runStepWithFailover(
         provider: inout AIProvider,
         model: inout String,
         apiKey: inout String,
+        accountInstanceID: inout String,
+        useOAuthBearer: inout Bool,
+        accountID: inout String?,
         taskID: UUID,
         systemPrompt: String,
         turns: [LLMConversationTurn],
         catalog: ModelCatalogService
     ) async throws -> LLMStepResponse {
-        var attempted = Set<AIProvider>()
+        var attemptedProviders = Set<AIProvider>()
+        var attemptedAccounts = Set<String>()
+        var didTryRefreshCurrent = false
 
         while true {
-            attempted.insert(provider)
+            attemptedAccounts.insert(accountInstanceID)
             let baseURL = catalog.baseURL(for: provider)
             do {
                 return try await LLMClient.shared.runAgentStep(
@@ -453,30 +489,69 @@ final class AgentOrchestrator {
                     baseURL: baseURL,
                     model: model,
                     apiKey: apiKey,
+                    useOAuthBearer: useOAuthBearer,
+                    accountID: accountID,
                     systemPrompt: systemPrompt,
                     turns: turns
                 )
-            } catch let err as LLMClientError where err.isRateLimitOrUnavailable && catalog.autoFailoverEnabled {
-                guard let candidate = await nextFailoverCandidate(excluding: attempted, catalog: catalog) else {
-                    throw err
+            } catch let err as LLMClientError {
+                let code = err.httpStatusCode ?? 0
+                // Auto-refresh expired OAuth access token once on 401/403
+                if useOAuthBearer && (code == 401 || code == 403) && !didTryRefreshCurrent {
+                    didTryRefreshCurrent = true
+                    if let refreshed = await OAuthSessionService.shared.validCredential(for: accountInstanceID, forceRefresh: true) {
+                        apiKey = refreshed.accessToken
+                        continue
+                    }
                 }
-                let code = err.httpStatusCode ?? 429
-                let previousName = provider.shortName
-                provider = candidate.provider
-                model = candidate.model
-                apiKey = candidate.apiKey
 
-                if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
-                    tasks[currentIdx].provider = provider
-                    tasks[currentIdx].model = model
+                // Rotate synced OAuth accounts first (e.g. A2 -> A3 -> AN -> CO) on 429/503/401/403
+                if (err.isRateLimitOrUnavailable || code == 401 || code == 403) && catalog.autoFailoverEnabled {
+                    if let nextOAuth = await OAuthSessionService.shared.firstFallbackCredential(
+                        matchingDriver: activeAccountDriverKind(accountInstanceID),
+                        excluding: attemptedAccounts
+                    ) {
+                        let prevInst = accountInstanceID
+                        accountInstanceID = nextOAuth.providerInstanceId
+                        provider = nextOAuth.aiProvider
+                        apiKey = nextOAuth.accessToken
+                        useOAuthBearer = true
+                        accountID = nextOAuth.accountId.isEmpty ? nil : nextOAuth.accountId
+                        didTryRefreshCurrent = false
+                        messages.append(ChatMessage(
+                            id: UUID(),
+                            role: .system,
+                            content: "iPad Direct Auto-Failover (HTTP \(code) z \(prevInst)): przełączono na konto \(nextOAuth.accountBadge).",
+                            timestamp: Date(),
+                            toolName: nil
+                        ))
+                        continue
+                    }
+
+                    // Fallback to manual BYOK API keys if configured
+                    attemptedProviders.insert(provider)
+                    if let candidate = await nextFailoverCandidate(excluding: attemptedProviders, catalog: catalog) {
+                        let previousName = provider.shortName
+                        provider = candidate.provider
+                        model = candidate.model
+                        apiKey = candidate.apiKey
+                        useOAuthBearer = false
+                        accountID = nil
+                        if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+                            tasks[currentIdx].provider = provider
+                            tasks[currentIdx].model = model
+                        }
+                        messages.append(ChatMessage(
+                            id: UUID(),
+                            role: .system,
+                            content: "Auto-Failover (HTTP \(code) z \(previousName)): przełączono na zapasowy klucz \(provider.shortName) (\(model)).",
+                            timestamp: Date(),
+                            toolName: nil
+                        ))
+                        continue
+                    }
                 }
-                messages.append(ChatMessage(
-                    id: UUID(),
-                    role: .system,
-                    content: "Auto-Failover (HTTP \(code) z \(previousName)): przełączono na \(provider.shortName) (\(model)) z zachowaniem kontekstu.",
-                    timestamp: Date(),
-                    toolName: nil
-                ))
+                throw err
             }
         }
     }

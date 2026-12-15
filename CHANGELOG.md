@@ -1,5 +1,11 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] v2.1 Tryb iPad Direct (OAuth), przycisk + Nowy projekt i układ 3 trybów z uchwytem szerokości
+- Naprawiono brak odpowiedzi AI przy wyłączonym PC: dodano `OAuthSessionService` z zapisem zsynchronizowanych sesji OAuth (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`) w Apple `Keychain`, automatycznym odświeżaniem `access_token` przez `refresh_token`, obsługą Bearer OAuth w `LLMClient.swift` oraz automatycznym przełączaniem na **`iPad Direct`** (ze statusem `iPad Direct` vs `PC Host` obok wyboru konta i obsługą lokalnych narzędzi plikowych).
+- Dodano przycisk **`+ Nowy projekt`** nad panelem bocznym (`NewProjectSheet.swift`) z szablonami startowymi (`Pusty`, `HTML/CSS/JS`, `Swift`, `Python`, `Markdown`) w katalogu `Documents/Projects`, importem z Plików oraz klonowaniem GitHuba.
+- Uporządkowano sekcje panelu bocznego w kolejności: **`+ Nowy projekt`** -> **`Przypięte`** -> **`iPad`** -> **`z t3code`** -> **`Pliki i projekty z iPada`** (z dodawaniem folderów, zmianą nazw i przypinaniem).
+- Dodano **3-trybowy przełącznik układu** (`100% Czat` -> `2 panele` -> `3 panele` + menu po przytrzymaniu), dolne uchwyty-pigułki na liniach podziału do płynnej zmiany szerokości palcem (z haptyką, podwójnym stuknięciem resetującym i zwijaniem do krawędzi), przyciski zwijania w nagłówkach oraz pigułki szybkiego powrotu przy krawędziach.
+
 ## [2026-12-15] Ciche wywołania HTTP MCP w mostku PC (`t3pad_bridge.py`)
 - Zastąpiono wywołania `acp-mcp-call.cmd` bezpośrednim klientem Streamable HTTP JSON-RPC (`_call_mcp_http` -> `127.0.0.1:3773/mcp`) oraz dodano flagę `CREATE_NO_WINDOW` dla procesów `git` i trybu awaryjnego na Windows, całkowicie eliminując miganie okien `cmd.exe` na PC podczas wysyłania poleceń z iPada.
 - Dodano alias `/health` oraz obsługę `pythonw.exe` (`sys.stdout is not None`) dla stałego zadania w tle na Windows.

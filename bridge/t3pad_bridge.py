@@ -135,6 +135,85 @@ def build_model_roster(userdata_dir: Path) -> list[dict[str, Any]]:
     return roster
 
 
+def build_oauth_sessions(userdata_dir: Path) -> list[dict[str, Any]]:
+    sessions: list[dict[str, Any]] = []
+    home_dir = Path.home()
+
+    # 1. Antigravity OAuth tokens (AN / A2 / A3)
+    ag_dir = userdata_dir / "providers" / "antigravity"
+    ag_files: list[Path] = []
+    if ag_dir.exists():
+        for p in sorted(ag_dir.rglob("antigravity-oauth-token")):
+            if "antigravity-acp" in str(p):
+                ag_files.append(p)
+
+    # Order known instances consistently: AN (antigravity), A2 (antigravity_2), A3 (antigravity_3)
+    ag_instances = [
+        ("AN", "antigravity"),
+        ("A2", "antigravity_2"),
+        ("A3", "antigravity_3"),
+    ]
+    for idx, p in enumerate(ag_files[:3]):
+        badge, inst_id = ag_instances[idx]
+        raw = read_json_safe(p, {})
+        tok = raw.get("token", {}) if isinstance(raw, dict) else {}
+        if isinstance(tok, dict) and (tok.get("access_token") or tok.get("refresh_token")):
+            sessions.append({
+                "providerInstanceId": inst_id,
+                "accountBadge": badge,
+                "driverKind": "antigravity",
+                "email": raw.get("id_token_email") or "",
+                "accessToken": tok.get("access_token") or "",
+                "refreshToken": tok.get("refresh_token") or "",
+                "expiresAt": str(tok.get("expiry") or ""),
+                "accountId": "",
+                "tokenEndpoint": "https://oauth2.googleapis.com/token",
+                "clientId": str(tok.get("client_id") or ""),
+                "clientSecret": str(tok.get("client_secret") or ""),
+            })
+
+    # 2. Codex OAuth (~/.codex/auth.json) -> CO / C2
+    codex_auth = read_json_safe(home_dir / ".codex" / "auth.json", {})
+    if isinstance(codex_auth, dict):
+        toks = codex_auth.get("tokens") or {}
+        if isinstance(toks, dict) and (toks.get("access_token") or toks.get("refresh_token")):
+            for badge, inst_id in [("CO", "codex"), ("C2", "codex_2")]:
+                sessions.append({
+                    "providerInstanceId": inst_id,
+                    "accountBadge": badge,
+                    "driverKind": "codex",
+                    "email": "",
+                    "accessToken": toks.get("access_token") or "",
+                    "refreshToken": toks.get("refresh_token") or "",
+                    "expiresAt": "",
+                    "accountId": toks.get("account_id") or "",
+                    "tokenEndpoint": "https://auth.openai.com/oauth/token",
+                    "clientId": "app_EMoamEEZ73f0CkXaXp7hrann",
+                    "clientSecret": "",
+                })
+
+    # 3. Claude OAuth (~/.claude/.credentials.json)
+    claude_cred = read_json_safe(home_dir / ".claude" / ".credentials.json", {})
+    if isinstance(claude_cred, dict):
+        co = claude_cred.get("claudeAiOauth") or {}
+        if isinstance(co, dict) and (co.get("accessToken") or co.get("refreshToken")):
+            sessions.append({
+                "providerInstanceId": "claudeAgent",
+                "accountBadge": "Claude",
+                "driverKind": "claudeAgent",
+                "email": "",
+                "accessToken": co.get("accessToken") or "",
+                "refreshToken": co.get("refreshToken") or "",
+                "expiresAt": str(co.get("expiresAt") or ""),
+                "accountId": "",
+                "tokenEndpoint": "https://console.anthropic.com/v1/oauth/token",
+                "clientId": "",
+                "clientSecret": "",
+            })
+
+    return sessions
+
+
 def build_accounts(userdata_dir: Path) -> list[dict[str, Any]]:
     settings = read_json_safe(userdata_dir / "settings.json", {})
     providers_dir = userdata_dir / "providers"
@@ -568,10 +647,13 @@ def make_handler(userdata_dir: Path, auth_state: dict[str, str]):
                 self._send_json(200, {
                     "hostName": socket.gethostname(),
                     "accounts": build_accounts(userdata_dir),
+                    "oauthSessions": build_oauth_sessions(userdata_dir),
                     "models": build_model_roster(userdata_dir),
                     "projects": projects,
                     "threads": threads,
                 })
+            elif path == "/api/oauth-sessions":
+                self._send_json(200, {"oauthSessions": build_oauth_sessions(userdata_dir)})
             elif path == "/api/threads":
                 _, threads = query_projects_and_threads(userdata_dir)
                 self._send_json(200, {"threads": threads})

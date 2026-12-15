@@ -265,6 +265,24 @@ actor WorkspaceFileActor {
         return matches
     }
 
+    func createDirectory(projectRoot: URL, relativePath: String) throws {
+        let dirURL = try resolveSafeURL(projectRoot: projectRoot, relativePath: relativePath)
+        try fileManager.createDirectory(at: dirURL, withIntermediateDirectories: true)
+    }
+
+    func renameItem(projectRoot: URL, from oldRelativePath: String, to newRelativePath: String) throws {
+        let srcURL = try resolveSafeURL(projectRoot: projectRoot, relativePath: oldRelativePath)
+        let dstURL = try resolveSafeURL(projectRoot: projectRoot, relativePath: newRelativePath)
+        guard fileManager.fileExists(atPath: srcURL.path) else {
+            throw WorkspaceToolError.fileNotFound(oldRelativePath)
+        }
+        try fileManager.createDirectory(at: dstURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fileManager.fileExists(atPath: dstURL.path) {
+            try fileManager.removeItem(at: dstURL)
+        }
+        try fileManager.moveItem(at: srcURL, to: dstURL)
+    }
+
     func fetchWebAsset(
         projectRoot: URL,
         urlString: String,
@@ -429,10 +447,15 @@ final class WorkspaceManager {
     var isDirty: Bool = false
     var workspaceRevision: Int = 1
     var stagedDiffs: [FileDiff] = []
+    var pinnedFilePaths: Set<String> = []
 
     private let metadataFileName = "projects.json"
+    private let pinnedFilesKey = "t3pad.pinned_files"
 
     init() {
+        if let savedPinned = UserDefaults.standard.array(forKey: pinnedFilesKey) as? [String] {
+            self.pinnedFilePaths = Set(savedPinned)
+        }
         ensureRootDirectories()
         loadOrCreateInitialProjects()
     }
@@ -443,6 +466,23 @@ final class WorkspaceManager {
         return docs.appendingPathComponent("Workspaces", isDirectory: true)
     }
 
+    var documentsProjectsRoot: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return docs.appendingPathComponent("Projects", isDirectory: true)
+    }
+
+    func projectRootURL(for project: WorkspaceProject) -> URL {
+        if project.storageSubfolder == "Projects" {
+            return documentsProjectsRoot.appendingPathComponent(project.folderName, isDirectory: true)
+        }
+        let projectsCandidate = documentsProjectsRoot.appendingPathComponent(project.folderName, isDirectory: true)
+        if FileManager.default.fileExists(atPath: projectsCandidate.path) {
+            return projectsCandidate
+        }
+        return documentsWorkspacesRoot.appendingPathComponent(project.folderName, isDirectory: true)
+    }
+
     private var metadataURL: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? documentsWorkspacesRoot
@@ -451,11 +491,12 @@ final class WorkspaceManager {
 
     var activeProjectRoot: URL? {
         guard let activeProject else { return nil }
-        return documentsWorkspacesRoot.appendingPathComponent(activeProject.folderName, isDirectory: true)
+        return projectRootURL(for: activeProject)
     }
 
     private func ensureRootDirectories() {
         try? FileManager.default.createDirectory(at: documentsWorkspacesRoot, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: documentsProjectsRoot, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
     }
 
@@ -588,7 +629,13 @@ final class WorkspaceManager {
         bumpRevision()
     }
 
-    func createProject(name: String, githubOwner: String? = nil, githubRepo: String? = nil, branch: String = "main") async -> WorkspaceProject {
+    func createProject(
+        name: String,
+        template: ProjectTemplate = .empty,
+        githubOwner: String? = nil,
+        githubRepo: String? = nil,
+        branch: String = "main"
+    ) async -> WorkspaceProject {
         let slug = name
             .lowercased()
             .replacingOccurrences(of: "[^a-z0-9-_]+", with: "-", options: .regularExpression)
@@ -599,19 +646,101 @@ final class WorkspaceManager {
             id: UUID(),
             name: name,
             folderName: uniqueSlug,
+            storageSubfolder: "Projects",
+            isPinned: false,
             githubOwner: githubOwner,
             githubRepo: githubRepo,
             githubBranch: branch,
             createdAt: Date(),
             lastOpenedAt: Date()
         )
-        let root = documentsWorkspacesRoot.appendingPathComponent(uniqueSlug, isDirectory: true)
+        let root = documentsProjectsRoot.appendingPathComponent(uniqueSlug, isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
+        let starterFiles = Self.starterFiles(for: template, projectName: name)
+        for (relPath, content) in starterFiles {
+            _ = try? await fileActor.writeFile(projectRoot: root, relativePath: relPath, content: content)
+        }
+
         projects.insert(project, at: 0)
-        selectProject(project)
         persistProjectsMetadata()
+        selectProject(project)
+        if let firstFile = starterFiles.first?.0 {
+            await openFile(relativePath: firstFile)
+        }
         return project
+    }
+
+    func togglePinProject(_ projectID: UUID) {
+        guard let idx = projects.firstIndex(where: { $0.id == projectID }) else { return }
+        projects[idx].pinned.toggle()
+        if activeProject?.id == projectID {
+            activeProject = projects[idx]
+        }
+        persistProjectsMetadata()
+    }
+
+    func togglePinFile(_ relativePath: String) {
+        if pinnedFilePaths.contains(relativePath) {
+            pinnedFilePaths.remove(relativePath)
+        } else {
+            pinnedFilePaths.insert(relativePath)
+        }
+        UserDefaults.standard.set(Array(pinnedFilePaths), forKey: pinnedFilesKey)
+    }
+
+    func createFolder(relativePath: String) async {
+        guard let root = activeProjectRoot else { return }
+        try? await fileActor.createDirectory(projectRoot: root, relativePath: relativePath)
+        await refreshFiles()
+        bumpRevision()
+    }
+
+    func renameWorkspaceItem(from oldPath: String, to newPath: String) async {
+        guard let root = activeProjectRoot else { return }
+        do {
+            try await fileActor.renameItem(projectRoot: root, from: oldPath, to: newPath)
+            if selectedFilePath == oldPath {
+                selectedFilePath = newPath
+            }
+            if pinnedFilePaths.contains(oldPath) {
+                pinnedFilePaths.remove(oldPath)
+                pinnedFilePaths.insert(newPath)
+                UserDefaults.standard.set(Array(pinnedFilePaths), forKey: pinnedFilesKey)
+            }
+            await refreshFiles()
+            bumpRevision()
+        } catch {
+            editorError = error.localizedDescription
+        }
+    }
+
+    private static func starterFiles(for template: ProjectTemplate, projectName: String) -> [(String, String)] {
+        switch template {
+        case .empty:
+            return [("README.md", "# \(projectName)\n\nLokalny projekt utworzony w T3Pad (Documents/Projects).\n")]
+        case .webHTML:
+            return [
+                ("index.html", "<!DOCTYPE html>\n<html lang=\"pl\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>\(projectName)</title>\n  <link rel=\"stylesheet\" href=\"styles.css\" />\n</head>\n<body>\n  <main class=\"card\">\n    <h1>\(projectName)</h1>\n    <p id=\"status\">Gotowe na iPadzie (Live Preview)</p>\n    <button id=\"btn\">Kliknij mnie</button>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n"),
+                ("styles.css", "body { font-family: -apple-system, sans-serif; background: #16141f; color: #f1eff7; display: grid; place-items: center; min-height: 100vh; margin: 0; }\n.card { background: #1e1b29; border: 1px solid #3e3855; border-radius: 16px; padding: 24px; max-width: 420px; }\nbutton { background: #7d6bf5; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; }\n"),
+                ("app.js", "let count = 0;\ndocument.getElementById('btn')?.addEventListener('click', () => {\n  count += 1;\n  const el = document.getElementById('status');\n  if (el) el.textContent = `Kliknięć: ${count}`;\n});\n")
+            ]
+        case .swift:
+            return [
+                ("Sources/main.swift", "import Foundation\n\nstruct AppConfig {\n    let name = \"\(projectName)\"\n}\n\nprint(\"Start: \\(AppConfig().name)\")\n"),
+                ("Package.swift", "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"\(projectName.replacingOccurrences(of: " ", with: ""))\",\n    targets: [.executableTarget(name: \"App\", path: \"Sources\")]\n)\n")
+            ]
+        case .python:
+            return [
+                ("main.py", "def main() -> None:\n    print(\"Projekt \(projectName) gotowy!\")\n\nif __name__ == \"__main__\":\n    main()\n"),
+                ("requirements.txt", "# Dodaj pakiety Pythona\n")
+            ]
+        case .markdown:
+            return [
+                ("README.md", "# \(projectName)\n\n## Notatki\n- Utworzono lokalnie na iPadzie w `Documents/Projects`.\n"),
+                ("notes.md", "## Zadania\n- [ ] Pierwszy krok\n")
+            ]
+        }
     }
 
     func selectProject(_ project: WorkspaceProject) {

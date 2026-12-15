@@ -71,6 +71,8 @@ actor LLMClient {
         baseURL: String? = nil,
         model: String,
         apiKey: String,
+        useOAuthBearer: Bool = false,
+        accountID: String? = nil,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
@@ -81,6 +83,7 @@ actor LLMClient {
                 baseURL: effectiveBase,
                 model: model,
                 apiKey: apiKey,
+                useOAuthBearer: useOAuthBearer,
                 systemPrompt: systemPrompt,
                 turns: turns
             )
@@ -90,6 +93,7 @@ actor LLMClient {
                 baseURL: effectiveBase,
                 model: model,
                 apiKey: apiKey,
+                accountID: accountID,
                 systemPrompt: systemPrompt,
                 turns: turns
             )
@@ -98,6 +102,7 @@ actor LLMClient {
                 baseURL: effectiveBase,
                 model: model,
                 apiKey: apiKey,
+                useOAuthBearer: useOAuthBearer,
                 systemPrompt: systemPrompt,
                 turns: turns
             )
@@ -296,6 +301,7 @@ actor LLMClient {
         baseURL: String,
         model: String,
         apiKey: String,
+        useOAuthBearer: Bool,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
@@ -348,9 +354,32 @@ actor LLMClient {
         ]
 
         let cleanModel = model.hasPrefix("models/") ? String(model.dropFirst("models/".count)) : model
-        let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
-        let url = URL(string: "\(baseURL)/models/\(encodedModel):generateContent?key=\(apiKey)")!
-        let json = try await postJSON(url: url, headers: [:], body: body)
+        let candidateModels: [String] = [cleanModel, "gemini-2.5-flash"].reduce(into: []) { acc, m in
+            if !acc.contains(m) { acc.append(m) }
+        }
+
+        var lastError: Error?
+        var json: [String: Any] = [:]
+        for candidate in candidateModels {
+            let encodedModel = candidate.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? candidate
+            let urlStr = useOAuthBearer
+                ? "\(baseURL)/models/\(encodedModel):generateContent"
+                : "\(baseURL)/models/\(encodedModel):generateContent?key=\(apiKey)"
+            let url = URL(string: urlStr)!
+            let headers = useOAuthBearer ? ["Authorization": "Bearer \(apiKey)"] : [:]
+            do {
+                json = try await postJSON(url: url, headers: headers, body: body)
+                lastError = nil
+                break
+            } catch let err as LLMClientError {
+                if case .httpError(let code, _) = err, (code == 404 || code == 400), candidate != "gemini-2.5-flash" {
+                    lastError = err
+                    continue
+                }
+                throw err
+            }
+        }
+        if let lastError { throw lastError }
 
         let candidates = json["candidates"] as? [[String: Any]] ?? []
         let firstParts = (candidates.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
@@ -382,10 +411,14 @@ actor LLMClient {
         baseURL: String,
         model: String,
         apiKey: String,
+        accountID: String? = nil,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
         var headers = ["Authorization": "Bearer \(apiKey)"]
+        if let accountID, !accountID.isEmpty {
+            headers["ChatGPT-Account-Id"] = accountID
+        }
         for (k, v) in provider.extraHeaders {
             headers[k] = v
         }
@@ -407,30 +440,44 @@ actor LLMClient {
             ]
         }
 
-        let nativeBody: [String: Any] = [
-            "model": model,
-            "messages": nativeMessages,
-            "tools": tools,
-            "tool_choice": "auto"
-        ]
+        let effectiveModel = (provider == .openai && (model.hasPrefix("gpt-6") || model == "neon" || model == "chatgpt-neon"))
+            ? model : model
+        let fallbackDirectModels: [String] = provider == .openai
+            ? [effectiveModel, "gpt-4.1", "o4-mini"].reduce(into: []) { acc, m in if !acc.contains(m) { acc.append(m) } }
+            : [effectiveModel]
 
-        do {
-            let json = try await postJSON(url: url, headers: headers, body: nativeBody)
-            return parseOpenAIStep(json: json, allowPromptJSONFallback: true)
-        } catch let err as LLMClientError {
-            if case .httpError(let code, let body) = err,
-               isUnsupportedToolsError(statusCode: code, body: body) {
-                let fallbackSystem = systemPrompt + "\n\n" + structuredToolPromptAppendix()
-                let fallbackMessages = buildOpenAIMessages(systemPrompt: fallbackSystem, turns: turns, flattenToolsAsText: true)
-                let fallbackBody: [String: Any] = [
-                    "model": model,
-                    "messages": fallbackMessages
-                ]
-                let json = try await postJSON(url: url, headers: headers, body: fallbackBody)
+        var lastError: Error?
+        for candidateModel in fallbackDirectModels {
+            let nativeBody: [String: Any] = [
+                "model": candidateModel,
+                "messages": nativeMessages,
+                "tools": tools,
+                "tool_choice": "auto"
+            ]
+
+            do {
+                let json = try await postJSON(url: url, headers: headers, body: nativeBody)
                 return parseOpenAIStep(json: json, allowPromptJSONFallback: true)
+            } catch let err as LLMClientError {
+                if case .httpError(let code, let body) = err,
+                   isUnsupportedToolsError(statusCode: code, body: body) {
+                    let fallbackSystem = systemPrompt + "\n\n" + structuredToolPromptAppendix()
+                    let fallbackMessages = buildOpenAIMessages(systemPrompt: fallbackSystem, turns: turns, flattenToolsAsText: true)
+                    let fallbackBody: [String: Any] = [
+                        "model": candidateModel,
+                        "messages": fallbackMessages
+                    ]
+                    let json = try await postJSON(url: url, headers: headers, body: fallbackBody)
+                    return parseOpenAIStep(json: json, allowPromptJSONFallback: true)
+                }
+                if case .httpError(let code, _) = err, (code == 404 || code == 400), candidateModel != fallbackDirectModels.last {
+                    lastError = err
+                    continue
+                }
+                throw err
             }
-            throw err
         }
+        throw lastError ?? LLMClientError.malformedResponse("Brak odpowiedzi OpenAI")
     }
 
     private func buildOpenAIMessages(
@@ -559,6 +606,7 @@ actor LLMClient {
         baseURL: String,
         model: String,
         apiKey: String,
+        useOAuthBearer: Bool,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
@@ -617,9 +665,16 @@ actor LLMClient {
         ]
 
         let url = URL(string: "\(baseURL)/messages")!
+        var headers = ["anthropic-version": "2023-06-01"]
+        if useOAuthBearer {
+            headers["Authorization"] = "Bearer \(apiKey)"
+            headers["anthropic-beta"] = "oauth-2025-04-20"
+        } else {
+            headers["x-api-key"] = apiKey
+        }
         let json = try await postJSON(
             url: url,
-            headers: ["x-api-key": apiKey, "anthropic-version": "2023-06-01"],
+            headers: headers,
             body: body
         )
 

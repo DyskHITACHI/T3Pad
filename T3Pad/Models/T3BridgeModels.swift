@@ -165,9 +165,86 @@ struct T3RemoteFileEntry: Identifiable, Codable, Hashable, Sendable {
     var id: String { relativePath }
 }
 
+struct OAuthTokenCredential: Identifiable, Codable, Hashable, Sendable {
+    let providerInstanceId: String
+    let accountBadge: String
+    let driverKind: String
+    let email: String
+    var accessToken: String
+    var refreshToken: String
+    var expiresAt: String
+    var accountId: String
+    var tokenEndpoint: String
+    var clientId: String
+    var clientSecret: String
+
+    var id: String { providerInstanceId }
+
+    var aiProvider: AIProvider {
+        switch driverKind {
+        case "codex": return .openai
+        case "claudeAgent": return .anthropic
+        default: return .gemini
+        }
+    }
+}
+
+enum ProjectTemplate: String, CaseIterable, Identifiable, Sendable {
+    case empty = "Pusty projekt"
+    case webHTML = "Strona WWW (HTML/CSS/JS)"
+    case swift = "Swift"
+    case python = "Python"
+    case markdown = "Markdown"
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .empty: return "folder"
+        case .webHTML: return "safari"
+        case .swift: return "swift"
+        case .python: return "terminal"
+        case .markdown: return "doc.richtext"
+        }
+    }
+}
+
+enum WorkspaceLayoutMode: String, CaseIterable, Identifiable, Sendable {
+    case chatOnly = "Tylko Czat (100%)"
+    case splitTwo = "Dzielony (2 panele)"
+    case fullThree = "Pełny Workspace (3 panele)"
+
+    var id: String { rawValue }
+
+    var panelCount: Int {
+        switch self {
+        case .chatOnly: return 1
+        case .splitTwo: return 2
+        case .fullThree: return 3
+        }
+    }
+
+    var nextMode: WorkspaceLayoutMode {
+        switch self {
+        case .chatOnly: return .splitTwo
+        case .splitTwo: return .fullThree
+        case .fullThree: return .chatOnly
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .chatOnly: return "rectangle"
+        case .splitTwo: return "rectangle.split.2x1"
+        case .fullThree: return "rectangle.split.3x1"
+        }
+    }
+}
+
 struct BridgeBootstrapResponse: Codable, Sendable {
     let hostName: String
     let accounts: [T3AccountSession]
+    let oauthSessions: [OAuthTokenCredential]?
     let models: [T3RosterModel]
     let projects: [T3SyncedProject]
     let threads: [T3SyncedThread]
