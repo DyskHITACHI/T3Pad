@@ -1,5 +1,8 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Poprawka Sendable w GitHubClient (Swift 6)
+- Zamieniono tablicę `[String: Any]` w `GitHubClient.pullRepositoryTree` na bezpieczną strukturę `GitBlobDescriptor: Sendable`, eliminując błąd wyścigu danych `sending 'chunk' risks causing data races` pod Xcode 26.3.
+
 ## [2026-12-15] Poprawka Swift 6 Strict Concurrency (Xcode 26.3)
 - Przekonwertowano `LLMClient.toolDefinitions` na w pełni bezpieczny wątkowo typ `Sendable` (`ToolSchemaDefinition` + `ToolPropertySchema`), usunięto przestarzałe `shouldUseExtendedBackgroundIdleMode` w `BackgroundTransferSession.swift` oraz doprecyzowano zasoby `esbuild` w `project.yml`.
 

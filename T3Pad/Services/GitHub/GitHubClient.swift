@@ -97,7 +97,19 @@ actor GitHubClient {
             throw GitHubClientError.invalidResponse("Nie udało się odczytać drzewa Git.")
         }
 
-        let blobs = entries.filter { ($0["type"] as? String) == "blob" }
+        struct GitBlobDescriptor: Sendable {
+            let path: String
+            let sha: String
+        }
+
+        let blobs: [GitBlobDescriptor] = entries.compactMap { entry in
+            guard (entry["type"] as? String) == "blob",
+                  let path = entry["path"] as? String,
+                  let sha = entry["sha"] as? String else { return nil }
+            let size = (entry["size"] as? Int) ?? 0
+            if size > 15 * 1024 * 1024 { return nil } // skip >15 MB single blob
+            return GitBlobDescriptor(path: path, sha: sha)
+        }
         var downloadedFiles: [String: Data] = [:]
 
         // Bounded concurrency (max 6 concurrent downloads for 6 GB RAM safety)
@@ -108,11 +120,8 @@ actor GitHubClient {
             let chunk = Array(blobs[index..<end])
             let results = try await withThrowingTaskGroup(of: (String, Data)?.self) { group in
                 for entry in chunk {
-                    guard let path = entry["path"] as? String,
-                          let sha = entry["sha"] as? String else { continue }
-                    let size = (entry["size"] as? Int) ?? 0
-                    if size > 15 * 1024 * 1024 { continue } // skip >15 MB single blob
-
+                    let path = entry.path
+                    let sha = entry.sha
                     group.addTask {
                         let blobURL = URL(string: "\(self.baseURL)/repos/\(owner)/\(repo)/git/blobs/\(sha)")!
                         let (blobData, _) = try await self.request(url: blobURL, token: token)
