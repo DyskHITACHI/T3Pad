@@ -23,13 +23,16 @@ import socketserver
 import sqlite3
 import subprocess
 import sys
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 DEFAULT_USERDATA = Path(os.environ.get("T3_USERDATA_DIR", Path.home() / ".t3" / "userdata"))
 AUTH_FILE_NAME = "t3pad_bridge_auth.json"
 MAX_TEXT_BYTES = 500 * 1024
+NO_WINDOW_KWARGS: dict[str, Any] = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if os.name == "nt" else {}
 
 ACCOUNT_TEMPLATES = [
     {"badge": "AN", "providerInstanceId": "antigravity", "driverKind": "antigravity", "displayName": "Antigravity #1", "accentHex": "#3B82F6"},
@@ -424,14 +427,78 @@ def safe_resolve_path(root: Path, rel_path: str) -> Path:
     return target
 
 
+def _mcp_config(userdata_dir: Path) -> tuple[str, str]:
+    auth_data = read_json_safe(userdata_dir / AUTH_FILE_NAME, {})
+    endpoint = os.environ.get("T3_ACP_MCP_ENDPOINT") or (auth_data.get("mcpEndpoint") if isinstance(auth_data, dict) else None)
+    if not endpoint:
+        rt = read_json_safe(userdata_dir / "server-runtime.json", {})
+        origin = rt.get("origin") if isinstance(rt, dict) else None
+        endpoint = f"{origin.rstrip('/')}/mcp" if origin else "http://127.0.0.1:3773/mcp"
+    authorization = os.environ.get("T3_ACP_MCP_AUTHORIZATION") or (auth_data.get("mcpAuthorization") if isinstance(auth_data, dict) else "") or ""
+    return endpoint, authorization
+
+
+def _call_mcp_http(endpoint: str, authorization: str, tool_name: str, args_obj: dict[str, Any]) -> tuple[bool, Any]:
+    def post_rpc(payload: dict[str, Any], session_id: str | None = None) -> tuple[str | None, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if authorization:
+            headers["Authorization"] = authorization
+        if session_id:
+            headers["MCP-Session-Id"] = session_id
+        req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), method="POST", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return resp.headers.get("MCP-Session-Id"), resp.read().decode("utf-8", errors="replace")
+
+    sid, _ = post_rpc({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "t3pad-bridge", "version": "2.0.0"}},
+    })
+    if not sid:
+        return False, {"error": "MCP server did not return MCP-Session-Id"}
+    post_rpc({"jsonrpc": "2.0", "method": "notifications/initialized"}, session_id=sid)
+    _, raw_res = post_rpc({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": tool_name, "arguments": args_obj},
+    }, session_id=sid)
+    parsed = json.loads(raw_res)
+    if "error" in parsed:
+        return False, {"error": parsed["error"].get("message", str(parsed["error"]))}
+    result = parsed.get("result", {})
+    content = result.get("content", [])
+    if content and isinstance(content, list) and isinstance(content[0], dict) and "text" in content[0]:
+        txt = content[0]["text"]
+        try:
+            data = json.loads(txt)
+            return (not result.get("isError", False)), data
+        except Exception:
+            return (not result.get("isError", False)), {"result": txt}
+    return True, result
+
+
 def invoke_t3_acp_tool(userdata_dir: Path, tool_name: str, args_obj: dict[str, Any]) -> tuple[bool, Any]:
+    endpoint, authorization = _mcp_config(userdata_dir)
+    if authorization:
+        try:
+            return _call_mcp_http(endpoint, authorization, tool_name, args_obj)
+        except Exception as e:
+            http_err = str(e)
+    else:
+        http_err = "No MCP authorization cached"
+
     mcp_call = os.environ.get("T3_ACP_MCP_CALL")
     if not mcp_call:
         candidate = userdata_dir / "acp" / "acp-mcp-call.cmd"
         if candidate.exists():
             mcp_call = str(candidate)
     if not mcp_call:
-        return False, {"error": "T3_ACP_MCP_CALL is not set in bridge environment"}
+        return False, {"error": f"T3 MCP unavailable ({http_err})"}
     try:
         proc = subprocess.run(
             [mcp_call, tool_name, "-"],
@@ -439,9 +506,10 @@ def invoke_t3_acp_tool(userdata_dir: Path, tool_name: str, args_obj: dict[str, A
             text=True,
             capture_output=True,
             timeout=30,
+            **NO_WINDOW_KWARGS,
         )
         if proc.returncode != 0:
-            return False, {"error": proc.stderr.strip() or proc.stdout.strip()}
+            return False, {"error": proc.stderr.strip() or proc.stdout.strip() or http_err}
         return True, json.loads(proc.stdout)
     except Exception as e:
         return False, {"error": str(e)}
@@ -483,7 +551,7 @@ def make_handler(userdata_dir: Path, auth_state: dict[str, str]):
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
 
-            if path == "/api/health":
+            if path in ("/api/health", "/health"):
                 self._send_json(200, {
                     "ok": True,
                     "hostName": socket.gethostname(),
@@ -566,8 +634,8 @@ def make_handler(userdata_dir: Path, auth_state: dict[str, str]):
                 if not root or not (root / ".git").exists():
                     self._send_json(200, {"projectId": pid, "diff": "", "changedFiles": []})
                     return
-                diff_out = subprocess.check_output(["git", "-C", str(root), "diff"], text=True, stderr=subprocess.DEVNULL)
-                status_out = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL)
+                diff_out = subprocess.check_output(["git", "-C", str(root), "diff"], text=True, stderr=subprocess.DEVNULL, **NO_WINDOW_KWARGS)
+                status_out = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL, **NO_WINDOW_KWARGS)
                 changed = [l[3:] for l in status_out.splitlines() if len(l) > 3]
                 self._send_json(200, {"projectId": pid, "diff": diff_out[:120000], "changedFiles": changed})
             else:
@@ -637,8 +705,9 @@ def main() -> None:
     ud = Path(args.userdata)
     auth = load_or_create_auth(ud, fixed_pin=args.pin)
     server = BridgeHTTPServer((args.host, args.port), make_handler(ud, auth))
-    print(f"T3Pad Bridge listening on http://{args.host}:{args.port} (Host={socket.gethostname()}, Pairing PIN={auth['pin']})")
-    sys.stdout.flush()
+    if sys.stdout is not None:
+        print(f"T3Pad Bridge listening on http://{args.host}:{args.port} (Host={socket.gethostname()}, Pairing PIN={auth['pin']})")
+        sys.stdout.flush()
     server.serve_forever()
 
 

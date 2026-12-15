@@ -1,5 +1,9 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Ciche wywołania HTTP MCP w mostku PC (`t3pad_bridge.py`)
+- Zastąpiono wywołania `acp-mcp-call.cmd` bezpośrednim klientem Streamable HTTP JSON-RPC (`_call_mcp_http` -> `127.0.0.1:3773/mcp`) oraz dodano flagę `CREATE_NO_WINDOW` dla procesów `git` i trybu awaryjnego na Windows, całkowicie eliminując miganie okien `cmd.exe` na PC podczas wysyłania poleceń z iPada.
+- Dodano alias `/health` oraz obsługę `pythonw.exe` (`sys.stdout is not None`) dla stałego zadania w tle na Windows.
+
 ## [2026-12-15] Przełączenie runnera CI na macos-15-intel (Xcode 26.3)
 - Przełączono `.github/workflows/build-ipa.yml` z `macos-15` na `macos-15-intel` (który ma preinstalowane Xcode 26.x do kompilacji krzyżowej `-sdk iphoneos` `arm64`), aby ominąć 15-minutowe kolejki na runnerach `macOS arm64`.
 
