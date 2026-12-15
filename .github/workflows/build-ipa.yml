@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build-unsigned-ipa:
     name: Build Unsigned IPA (iPadOS 26/27)
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
@@ -23,8 +23,11 @@ jobs:
         with:
           fetch-depth: 10
 
-      - name: Log active Xcode and SDK versions
+      - name: Select newest Xcode 26/27 toolchain and log SDKs
         run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Selecting active Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
           xcodebuild -showsdks
 
@@ -122,7 +125,7 @@ jobs:
   deploy-testflight:
     name: Deploy to Internal TestFlight (Optional)
     needs: build-unsigned-ipa
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Check App Store Connect API secrets
@@ -147,6 +150,8 @@ jobs:
       - name: Install XcodeGen & bundle esbuild-wasm
         if: steps.asc_check.outputs.configured == 'true'
         run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE_APP"
           brew install xcodegen
           chmod +x scripts/fetch-esbuild.sh
           ./scripts/fetch-esbuild.sh 0.28.2
