@@ -1,0 +1,38 @@
+{
+  "name": "T3Pad OTA Source",
+  "subtitle": "Natywne wydania T3Pad dla iPadOS 26/27 (SideStore / AltStore)",
+  "description": "Oficjalne źródło OTA dla T3Pad — lokalnego środowiska AI T3 Code na iPad 11 (A16).",
+  "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+  "website": "https://github.com/DyskHITACHI/T3Pad",
+  "tintColor": "#3B7DF5",
+  "apps": [
+    {
+      "name": "T3Pad",
+      "bundleIdentifier": "com.t3pad.app",
+      "developerName": "DyskHITACHI",
+      "subtitle": "Lokalny workspace AI T3 Code na iPadOS 27",
+      "localizedDescription": "Lokalne środowisko deweloperskie AI dla iPada (A16, 6 GB RAM): edytor kodu i pliki w aplikacji Pliki, wielodostawcowy agent BYOK z automatyczną synchronizacją modeli i failover 429/503, prawdziwe wykonanie w tle BGContinuedProcessingTask, podgląd Live esbuild-wasm, przypięte zakładki Gemini/ChatGPT/Codespaces, GitHub REST/GraphQL oraz montaż MP4 AVFoundation.",
+      "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+      "tintColor": "#3B7DF5",
+      "category": "developer",
+      "version": "1.0.5",
+      "versionDate": "2026-12-15T14:25:21Z",
+      "versionDescription": "## T3Pad v1.0.5 (build 5)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)\n- fix(swift6): make toolDefinitions Sendable and clean project.yml resources (3647bb7)\n- fix(ci): use macos-15 with Xcode 26/27 selector to bypass arm64 queue (198497d)\n- feat: multi-provider AI auto-sync, 429 failover, pinned web tabs, and OTA docs (577c876)\n- feat: initial T3Pad iPadOS 26/27 app, background runner, and OTA CI (8000ae3)",
+      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.5/T3Pad-unsigned.ipa",
+      "size": 5155930,
+      "versions": [
+        {
+          "version": "1.0.5",
+          "buildVersion": "5",
+          "date": "2026-12-15T14:25:21Z",
+          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.5/T3Pad-unsigned.ipa",
+          "size": 5155930,
+          "minOSVersion": "26.0",
+          "versionDescription": "## T3Pad v1.0.5 (build 5)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)\n- fix(swift6): make toolDefinitions Sendable and clean project.yml resources (3647bb7)\n- fix(ci): use macos-15 with Xcode 26/27 selector to bypass arm64 queue (198497d)\n- feat: multi-provider AI auto-sync, 429 failover, pinned web tabs, and OTA docs (577c876)\n- feat: initial T3Pad iPadOS 26/27 app, background runner, and OTA CI (8000ae3)",
+          "localizedDescription": "## T3Pad v1.0.5 (build 5)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)\n- fix(swift6): make toolDefinitions Sendable and clean project.yml resources (3647bb7)\n- fix(ci): use macos-15 with Xcode 26/27 selector to bypass arm64 queue (198497d)\n- feat: multi-provider AI auto-sync, 429 failover, pinned web tabs, and OTA docs (577c876)\n- feat: initial T3Pad iPadOS 26/27 app, background runner, and OTA CI (8000ae3)"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
