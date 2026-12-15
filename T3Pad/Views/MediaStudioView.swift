@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MediaStudioView: View {
     @Bindable var workspace: WorkspaceManager
+    @Bindable var modelCatalog: ModelCatalogService
     @Bindable var agent: AgentOrchestrator
     @Bindable var mediaComposer: MediaComposerService
 
@@ -80,6 +81,7 @@ struct MediaStudioView: View {
                                     await mediaComposer.generateAIStoryboard(
                                         prompt: storyboardPrompt,
                                         provider: agent.selectedProvider,
+                                        baseURL: modelCatalog.baseURL(for: agent.selectedProvider),
                                         model: agent.selectedModel
                                     )
                                 }

@@ -6,7 +6,30 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import subprocess
 from pathlib import Path
+
+
+def collect_git_notes(notes_file: Path | None) -> str:
+    if notes_file and notes_file.exists():
+        text = notes_file.read_text("utf-8").strip()
+        if text:
+            return text
+    try:
+        out = subprocess.check_output(
+            [
+                "git", "log", "-n", "5",
+                "--grep=[skip ci]", "--invert-grep",
+                "--pretty=format:• %s (%h)",
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if out:
+            return out
+    except Exception:
+        pass
+    return "Aktualizacja T3Pad (arm64, iPadOS 26/27)."
 
 
 def update_source_json(
@@ -15,6 +38,7 @@ def update_source_json(
     branch: str,
     run_number: int,
     ipa_path: Path,
+    version_description: str | None = None,
 ) -> dict:
     version = f"1.0.{run_number}"
     build_version = str(run_number)
@@ -25,6 +49,11 @@ def update_source_json(
     icon_url = f"https://raw.githubusercontent.com/{repo}/{branch}/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
     download_url = f"https://github.com/{repo}/releases/download/{tag}/T3Pad-unsigned.ipa"
     website_url = f"https://github.com/{repo}"
+
+    notes = (version_description or "").strip() or (
+        f"Kompilacja T3Pad {tag} (build {build_version}) dla iPadOS 26/27 (arm64). "
+        "Multi-provider AI z auto-sync modeli, auto-failover 429/503, BGContinuedProcessingTask i podgląd esbuild-wasm."
+    )
 
     existing_versions: list[dict] = []
     if source_path.exists():
@@ -46,10 +75,8 @@ def update_source_json(
         "downloadURL": download_url,
         "size": ipa_size,
         "minOSVersion": "26.0",
-        "localizedDescription": (
-            f"Kompilacja T3Pad {tag} (build {build_version}) dla iPadOS 26/27 (arm64). "
-            "Lokalny agent AI BYOK, wykonanie w tle BGContinuedProcessingTask, podgląd esbuild-wasm i synchronizacja GitHub."
-        ),
+        "versionDescription": notes,
+        "localizedDescription": notes,
     }
 
     versions = [new_version_entry] + existing_versions[:9]
@@ -69,12 +96,17 @@ def update_source_json(
                 "subtitle": "Lokalny workspace AI T3 Code na iPadOS 27",
                 "localizedDescription": (
                     "Lokalne środowisko deweloperskie AI dla iPada (A16, 6 GB RAM): edytor kodu i pliki w aplikacji Pliki, "
-                    "agent BYOK (Gemini / OpenAI / Anthropic), prawdziwe wykonanie w tle BGContinuedProcessingTask, "
-                    "podgląd Live esbuild-wasm, Cloud Browser (Codespaces / Actions), GitHub REST/GraphQL oraz montaż MP4 AVFoundation."
+                    "wielodostawcowy agent BYOK z automatyczną synchronizacją modeli i failover 429/503, "
+                    "prawdziwe wykonanie w tle BGContinuedProcessingTask, podgląd Live esbuild-wasm, "
+                    "przypięte zakładki Gemini/ChatGPT/Codespaces, GitHub REST/GraphQL oraz montaż MP4 AVFoundation."
                 ),
                 "iconURL": icon_url,
                 "tintColor": "#3B7DF5",
                 "category": "developer",
+                "version": version,
+                "versionDate": now_iso,
+                "versionDescription": notes,
+                "downloadURL": download_url,
                 "size": ipa_size,
                 "versions": versions,
             }
@@ -93,7 +125,11 @@ def main() -> None:
     parser.add_argument("--branch", default="main")
     parser.add_argument("--run-number", type=int, required=True)
     parser.add_argument("--ipa", default="T3Pad-unsigned.ipa")
+    parser.add_argument("--notes-file", default="")
     args = parser.parse_args()
+
+    notes_path = Path(args.notes_file) if args.notes_file else None
+    notes = collect_git_notes(notes_path)
 
     doc = update_source_json(
         source_path=Path(args.source),
@@ -101,6 +137,7 @@ def main() -> None:
         branch=args.branch,
         run_number=args.run_number,
         ipa_path=Path(args.ipa),
+        version_description=notes,
     )
     print(f"Updated {args.source}: version={doc['apps'][0]['versions'][0]['version']} size={doc['apps'][0]['size']}")
 

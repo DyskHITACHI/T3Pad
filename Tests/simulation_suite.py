@@ -396,8 +396,63 @@ class T3PadSimulationTests(unittest.TestCase):
             content = sf.read_text("utf-8")
             for pattern, reason in forbidden_patterns:
                 self.assertIsNone(re.search(pattern, content), f"{sf.name}: {reason}")
-            # Verify balanced curly braces
-            self.assertEqual(content.count("{"), content.count("}"), f"Unbalanced braces in {sf.name}")
+            # Verify balanced curly braces with a proper Swift string/comment lexer
+            opens = closes = 0
+            i, n = 0, len(content)
+            in_str = False
+            in_ml_str = False
+            in_line_comment = False
+            in_block_comment = False
+            while i < n:
+                ch = content[i]
+                nxt = content[i:i + 2]
+                nxt3 = content[i:i + 3]
+                if in_line_comment:
+                    if ch == "\n":
+                        in_line_comment = False
+                    i += 1
+                elif in_block_comment:
+                    if nxt == "*/":
+                        in_block_comment = False
+                        i += 2
+                    else:
+                        i += 1
+                elif in_ml_str:
+                    if ch == "\\" and i + 1 < n:
+                        i += 2
+                    elif nxt3 == '"""':
+                        in_ml_str = False
+                        i += 3
+                    else:
+                        i += 1
+                elif in_str:
+                    if ch == "\\" and i + 1 < n:
+                        i += 2
+                    elif ch == '"':
+                        in_str = False
+                        i += 1
+                    else:
+                        i += 1
+                else:
+                    if nxt == "//":
+                        in_line_comment = True
+                        i += 2
+                    elif nxt == "/*":
+                        in_block_comment = True
+                        i += 2
+                    elif nxt3 == '"""':
+                        in_ml_str = True
+                        i += 3
+                    elif ch == '"':
+                        in_str = True
+                        i += 1
+                    else:
+                        if ch == "{":
+                            opens += 1
+                        elif ch == "}":
+                            closes += 1
+                        i += 1
+            self.assertEqual(opens, closes, f"Unbalanced braces in {sf.name}: {opens} != {closes}")
 
 
 if __name__ == "__main__":

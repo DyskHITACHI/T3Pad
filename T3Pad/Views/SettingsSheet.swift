@@ -3,10 +3,12 @@ import SwiftUI
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var agent: AgentOrchestrator
+    @Bindable var modelCatalog: ModelCatalogService
 
-    @State private var geminiKey: String = ""
-    @State private var openAIKey: String = ""
-    @State private var anthropicKey: String = ""
+    @State private var presetProvider: AIProvider = .gemini
+    @State private var apiKeys: [AIProvider: String] = [:]
+    @State private var baseURLInputs: [AIProvider: String] = [:]
+    @State private var customModelInputs: [AIProvider: String] = [:]
     @State private var githubToken: String = ""
     @State private var savedBanner: String?
 
@@ -18,35 +20,122 @@ struct SettingsSheet: View {
                     .ignoresSafeArea()
 
                 Form {
-                    Section("Klucze API BYOK (przechowywane w Keychain)") {
-                        SecureField("Gemini API Key (AIza...)", text: $geminiKey)
-                        SecureField("OpenAI API Key (sk-...)", text: $openAIKey)
-                        SecureField("Anthropic API Key (sk-ant-...)", text: $anthropicKey)
-                        SecureField("GitHub Personal Access Token (ghp_... / github_pat_...)", text: $githubToken)
+                    Section("Presety dostawców AI (1 kliknięcie)") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(AIProvider.allCases) { provider in
+                                    Button {
+                                        presetProvider = provider
+                                        agent.selectProvider(provider, catalog: modelCatalog)
+                                    } label: {
+                                        Label(
+                                            provider.shortName,
+                                            systemImage: hasKey(for: provider) ? "checkmark.circle.fill" : "key"
+                                        )
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(presetProvider == provider ? Color.accentColor : Color.secondary.opacity(0.35))
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(presetProvider.displayName)
+                                .font(.subheadline.weight(.semibold))
+
+                            TextField("Base URL", text: bindingBaseURL(for: presetProvider))
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .font(.system(.caption, design: .monospaced))
+
+                            SecureField("Klucz API (\(presetProvider.keyPlaceholder))", text: bindingAPIKey(for: presetProvider))
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+
+                            TextField("Własny Model ID (np. gemini-4-neon, gemini-neon, neon)", text: bindingCustomModel(for: presetProvider))
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .font(.system(.caption, design: .monospaced))
+                        }
+                        .padding(.vertical, 4)
                     }
 
-                    Section("Domyślny model agenta AI") {
-                        Picker("Dostawca", selection: Binding(
+                    Section("Automatyczna synchronizacja modeli i Failover") {
+                        Picker("Aktywny dostawca agenta", selection: Binding(
                             get: { agent.selectedProvider },
-                            set: { agent.selectProvider($0) }
+                            set: {
+                                agent.selectProvider($0, catalog: modelCatalog)
+                                presetProvider = $0
+                            }
                         )) {
                             ForEach(AIProvider.allCases) { provider in
                                 Text(provider.displayName).tag(provider)
                             }
                         }
 
-                        Picker("Model", selection: $agent.selectedModel) {
-                            ForEach(agent.selectedProvider.suggestedModels, id: \.self) { model in
+                        Picker("Model (Live + Fallback + Custom)", selection: $agent.selectedModel) {
+                            ForEach(modelCatalog.availableModels(for: agent.selectedProvider), id: \.self) { model in
                                 Text(model).tag(model)
                             }
                         }
+
+                        Toggle("Auto-Failover przy limicie (HTTP 429 / 503)", isOn: Binding(
+                            get: { modelCatalog.autoFailoverEnabled },
+                            set: {
+                                modelCatalog.autoFailoverEnabled = $0
+                                modelCatalog.saveCacheToDisk()
+                            }
+                        ))
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Automatyczna synchronizacja katalogu modeli")
+                                    .font(.caption.weight(.medium))
+                                if let synced = modelCatalog.lastSyncedDate(for: agent.selectedProvider) ?? modelCatalog.lastGlobalSyncAt {
+                                    Text("Ostatnia synchronizacja: \(synced.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("Synchronizuje się automatycznie przy starcie, zapisie klucza i co 6 godz.")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button {
+                                Task {
+                                    await saveSettings(syncNow: true)
+                                }
+                            } label: {
+                                if modelCatalog.isSyncing {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Label("Odśwież teraz", systemImage: "arrow.clockwise")
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(modelCatalog.isSyncing)
+                        }
+                    }
+
+                    Section("GitHub Personal Access Token") {
+                        SecureField("GitHub PAT (ghp_... / github_pat_...)", text: $githubToken)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
                     }
 
                     Section("Architektura sprzętowa (iPad 11 · A16 · 6 GB RAM)") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Inteligentny routing chmurowy BYOK")
+                            Text("Routing chmurowy BYOK + Zapis offline")
                                 .font(.subheadline.weight(.semibold))
-                            Text("T3Pad celowo nie używa lokalnego frameworka FoundationModels (wymagającego układu M4+ oraz ≥12 GB RAM). Zamiast tego używa kluczy BYOK w Keychain, ogranicza odczyt pojedynczych plików do 500 KB i przechowuje punkty kontrolne na dysku.")
+                            Text("T3Pad celowo nie używa lokalnego frameworka FoundationModels (wymagającego układu M4+ oraz ≥12 GB RAM). Klucze API są szyfrowane w Apple Keychain, zsynchronizowane katalogi modeli trafiają do Application Support/model_catalog_cache.json do wyboru offline, a odczyt plików jest ograniczony do 500 KB.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -69,27 +158,70 @@ struct SettingsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Zapisz") {
-                        Task { await saveKeys() }
+                        Task { await saveSettings(syncNow: true) }
                     }
                     .fontWeight(.semibold)
                 }
             }
             .task {
-                geminiKey = await KeychainStore.shared.loadSecret(for: AIProvider.gemini.keychainKey) ?? ""
-                openAIKey = await KeychainStore.shared.loadSecret(for: AIProvider.openai.keychainKey) ?? ""
-                anthropicKey = await KeychainStore.shared.loadSecret(for: AIProvider.anthropic.keychainKey) ?? ""
+                presetProvider = agent.selectedProvider
+                for provider in AIProvider.allCases {
+                    apiKeys[provider] = await KeychainStore.shared.loadSecret(for: provider.keychainKey) ?? ""
+                    baseURLInputs[provider] = modelCatalog.baseURL(for: provider)
+                    customModelInputs[provider] = modelCatalog.customModelID(for: provider)
+                }
                 githubToken = await KeychainStore.shared.loadSecret(for: KeychainStore.githubTokenKey) ?? ""
             }
         }
     }
 
-    private func saveKeys() async {
+    private func hasKey(for provider: AIProvider) -> Bool {
+        !(apiKeys[provider] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func bindingAPIKey(for provider: AIProvider) -> Binding<String> {
+        Binding(
+            get: { apiKeys[provider] ?? "" },
+            set: { apiKeys[provider] = $0 }
+        )
+    }
+
+    private func bindingBaseURL(for provider: AIProvider) -> Binding<String> {
+        Binding(
+            get: { baseURLInputs[provider] ?? provider.defaultBaseURL },
+            set: { baseURLInputs[provider] = $0 }
+        )
+    }
+
+    private func bindingCustomModel(for provider: AIProvider) -> Binding<String> {
+        Binding(
+            get: { customModelInputs[provider] ?? "" },
+            set: { customModelInputs[provider] = $0 }
+        )
+    }
+
+    private func saveSettings(syncNow: Bool) async {
         do {
-            try await KeychainStore.shared.saveSecret(geminiKey, for: AIProvider.gemini.keychainKey)
-            try await KeychainStore.shared.saveSecret(openAIKey, for: AIProvider.openai.keychainKey)
-            try await KeychainStore.shared.saveSecret(anthropicKey, for: AIProvider.anthropic.keychainKey)
+            for provider in AIProvider.allCases {
+                let key = apiKeys[provider] ?? ""
+                try await KeychainStore.shared.saveSecret(key, for: provider.keychainKey)
+                let baseURL = baseURLInputs[provider] ?? provider.defaultBaseURL
+                let customModel = customModelInputs[provider] ?? ""
+                modelCatalog.setCustomConfig(for: provider, baseURL: baseURL, customModelID: customModel)
+            }
             try await KeychainStore.shared.saveSecret(githubToken, for: KeychainStore.githubTokenKey)
-            savedBanner = "Wszystkie klucze zostały bezpiecznie zapisane w Apple Keychain."
+
+            let customForSelected = (customModelInputs[agent.selectedProvider] ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !customForSelected.isEmpty {
+                agent.selectedModel = customForSelected
+            }
+
+            if syncNow {
+                await modelCatalog.syncAllConfiguredProviders(force: true)
+            }
+            let count = modelCatalog.availableModels(for: agent.selectedProvider).count
+            savedBanner = "Zapisano klucze w Keychain i zsynchronizowano modele (\(count) dostępnych dla \(agent.selectedProvider.shortName))."
         } catch {
             savedBanner = "Błąd zapisu: \(error.localizedDescription)"
         }

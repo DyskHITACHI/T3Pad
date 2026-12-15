@@ -60,6 +60,7 @@ final class MediaComposerService {
     func generateAIStoryboard(
         prompt: String,
         provider: AIProvider,
+        baseURL: String? = nil,
         model: String
     ) async {
         guard !importedAssets.isEmpty else {
@@ -87,6 +88,7 @@ final class MediaComposerService {
         do {
             let plan = try await LLMClient.shared.generateStoryboard(
                 provider: provider,
+                baseURL: baseURL,
                 model: model,
                 apiKey: apiKey,
                 prompt: prompt,

@@ -6,6 +6,7 @@ struct T3PadApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var workspace = WorkspaceManager()
+    @State private var modelCatalog = ModelCatalogService()
     @State private var agent = AgentOrchestrator()
     @State private var localServer = LocalHTTPServer()
     @State private var mediaComposer = MediaComposerService()
@@ -16,6 +17,7 @@ struct T3PadApp: App {
         WindowGroup {
             RootSplitView(
                 workspace: workspace,
+                modelCatalog: modelCatalog,
                 agent: agent,
                 localServer: localServer,
                 mediaComposer: mediaComposer,
@@ -25,7 +27,8 @@ struct T3PadApp: App {
             .task {
                 localServer.start(preferredPort: 8080)
                 localServer.updateSnapshot(from: workspace)
-                await agent.restoreCheckpointIfNeeded(workspace: workspace)
+                await modelCatalog.syncAllConfiguredProvidersIfStale()
+                await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
             }
             .onChange(of: workspace.workspaceRevision) { _, _ in
                 localServer.updateSnapshot(from: workspace)
@@ -36,7 +39,8 @@ struct T3PadApp: App {
                         await workspace.refreshFiles()
                         localServer.start(preferredPort: 8080)
                         localServer.updateSnapshot(from: workspace)
-                        await agent.restoreCheckpointIfNeeded(workspace: workspace)
+                        await modelCatalog.syncAllConfiguredProvidersIfStale()
+                        await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
                     }
                 }
             }

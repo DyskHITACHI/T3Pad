@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-unsigned-ipa:
     name: Build Unsigned IPA (iPadOS 26/27)
@@ -16,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
 
       - name: Log active Xcode and SDK versions
         run: |
@@ -69,6 +75,19 @@ jobs:
           path: T3Pad-unsigned.ipa
           retention-days: 30
 
+      - name: Generate release notes from recent commits
+        run: |
+          {
+            echo "## T3Pad v1.0.${{ github.run_number }} (build ${{ github.run_number }})"
+            echo ""
+            echo "Natywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer."
+            echo ""
+            echo "### Ostatnie zmiany:"
+            git log -n 5 --grep='\[skip ci\]' --invert-grep --pretty=format:'- %s (%h)' || echo "- Automatyczna kompilacja CI"
+            echo ""
+          } > release_notes.md
+          cat release_notes.md
+
       - name: Publish to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,7 +95,7 @@ jobs:
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" T3Pad-unsigned.ipa \
             --title "T3Pad $TAG (Unsigned IPA for SideStore / LiveContainer)" \
-            --notes "Natywna kompilacja iPadOS 26/27 (Swift 6, arm64, build ${{ github.run_number }}). Zainstaluj przez SideStore lub LiveContainer." \
+            --notes-file release_notes.md \
             --latest
 
       - name: Update SideStore / AltStore OTA source.json
@@ -86,7 +105,8 @@ jobs:
             --repo "${{ github.repository }}" \
             --branch "${{ github.ref_name }}" \
             --run-number "${{ github.run_number }}" \
-            --ipa T3Pad-unsigned.ipa
+            --ipa T3Pad-unsigned.ipa \
+            --notes-file release_notes.md
 
       - name: Commit updated source.json back to branch [skip ci]
         run: |

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CodeAndAgentView: View {
     @Bindable var workspace: WorkspaceManager
+    @Bindable var modelCatalog: ModelCatalogService
     @Bindable var agent: AgentOrchestrator
 
     @State private var promptInput: String = ""
@@ -74,22 +75,27 @@ struct CodeAndAgentView: View {
                 HStack(spacing: 8) {
                     Picker("Dostawca AI", selection: Binding(
                         get: { agent.selectedProvider },
-                        set: { agent.selectProvider($0) }
+                        set: { agent.selectProvider($0, catalog: modelCatalog) }
                     )) {
                         ForEach(AIProvider.allCases) { p in
-                            Text(p.displayName).tag(p)
+                            Text(p.shortName).tag(p)
                         }
                     }
                     .pickerStyle(.menu)
 
                     Picker("Model", selection: $agent.selectedModel) {
-                        ForEach(agent.selectedProvider.suggestedModels, id: \.self) { model in
+                        ForEach(modelCatalog.availableModels(for: agent.selectedProvider), id: \.self) { model in
                             Text(model).tag(model)
                         }
                     }
                     .pickerStyle(.menu)
 
                     Spacer()
+
+                    if modelCatalog.isSyncing {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
 
                     if agent.isRunning {
                         ProgressView()
@@ -131,7 +137,7 @@ struct CodeAndAgentView: View {
                     Button {
                         let text = promptInput
                         promptInput = ""
-                        agent.enqueueAndRun(prompt: text, workspace: workspace)
+                        agent.enqueueAndRun(prompt: text, workspace: workspace, catalog: modelCatalog)
                     } label: {
                         Image(systemName: "paperplane.fill")
                     }
