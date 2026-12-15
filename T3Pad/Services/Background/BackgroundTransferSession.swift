@@ -51,7 +51,6 @@ final class BackgroundTransferSession: NSObject, URLSessionDataDelegate, URLSess
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
-        config.shouldUseExtendedBackgroundIdleMode = true
         config.waitsForConnectivity = true
         config.timeoutIntervalForRequest = 120
         config.timeoutIntervalForResource = 60 * 30

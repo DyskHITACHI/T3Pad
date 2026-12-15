@@ -33,9 +33,10 @@ targets:
       - path: T3Pad
         excludes:
           - "**/*.md"
-    resources:
-      - path: T3Pad/Resources
-      - path: T3Pad/Assets.xcassets
+          - "Resources/esbuild/**"
+      - path: T3Pad/Resources/esbuild
+        type: folder
+        buildPhase: resources
     info:
       path: T3Pad/Info.plist
     entitlements:
