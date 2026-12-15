@@ -203,12 +203,14 @@ final class AgentOrchestrator {
         var currentAccountInstance = activeAccountInstanceID
         var useOAuthBearer = false
         var currentAccountID: String? = nil
+        var currentProjectID: String? = nil
         var currentKey = ""
 
         if let oauthCred = await OAuthSessionService.shared.validCredential(for: currentAccountInstance) {
             currentProvider = oauthCred.aiProvider
             useOAuthBearer = true
             currentAccountID = oauthCred.accountId.isEmpty ? nil : oauthCred.accountId
+            currentProjectID = (oauthCred.projectId ?? "").isEmpty ? nil : oauthCred.projectId
             currentKey = oauthCred.accessToken
         } else if let fallbackOAuth = await OAuthSessionService.shared.firstFallbackCredential(
             matchingDriver: activeAccountDriverKind(currentAccountInstance),
@@ -218,6 +220,7 @@ final class AgentOrchestrator {
             currentProvider = fallbackOAuth.aiProvider
             useOAuthBearer = true
             currentAccountID = fallbackOAuth.accountId.isEmpty ? nil : fallbackOAuth.accountId
+            currentProjectID = (fallbackOAuth.projectId ?? "").isEmpty ? nil : fallbackOAuth.projectId
             currentKey = fallbackOAuth.accessToken
         } else {
             currentKey = await KeychainStore.shared.loadSecret(for: currentProvider.keychainKey) ?? ""
@@ -307,6 +310,7 @@ final class AgentOrchestrator {
                     accountInstanceID: &currentAccountInstance,
                     useOAuthBearer: &useOAuthBearer,
                     accountID: &currentAccountID,
+                    projectID: &currentProjectID,
                     taskID: taskID,
                     systemPrompt: systemPrompt,
                     turns: turns,
@@ -471,6 +475,7 @@ final class AgentOrchestrator {
         accountInstanceID: inout String,
         useOAuthBearer: inout Bool,
         accountID: inout String?,
+        projectID: inout String?,
         taskID: UUID,
         systemPrompt: String,
         turns: [LLMConversationTurn],
@@ -491,16 +496,19 @@ final class AgentOrchestrator {
                     apiKey: apiKey,
                     useOAuthBearer: useOAuthBearer,
                     accountID: accountID,
+                    projectID: projectID,
                     systemPrompt: systemPrompt,
                     turns: turns
                 )
             } catch let err as LLMClientError {
                 let code = err.httpStatusCode ?? 0
-                // Auto-refresh expired OAuth access token once on 401/403
+                // Auto-refresh expired OAuth access token first on 401/403 before failing over
                 if useOAuthBearer && (code == 401 || code == 403) && !didTryRefreshCurrent {
                     didTryRefreshCurrent = true
                     if let refreshed = await OAuthSessionService.shared.validCredential(for: accountInstanceID, forceRefresh: true) {
                         apiKey = refreshed.accessToken
+                        if let pid = refreshed.projectId, !pid.isEmpty { projectID = pid }
+                        if !refreshed.accountId.isEmpty { accountID = refreshed.accountId }
                         continue
                     }
                 }
@@ -517,6 +525,7 @@ final class AgentOrchestrator {
                         apiKey = nextOAuth.accessToken
                         useOAuthBearer = true
                         accountID = nextOAuth.accountId.isEmpty ? nil : nextOAuth.accountId
+                        projectID = (nextOAuth.projectId ?? "").isEmpty ? nil : nextOAuth.projectId
                         didTryRefreshCurrent = false
                         messages.append(ChatMessage(
                             id: UUID(),
@@ -537,6 +546,7 @@ final class AgentOrchestrator {
                         apiKey = candidate.apiKey
                         useOAuthBearer = false
                         accountID = nil
+                        projectID = nil
                         if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
                             tasks[currentIdx].provider = provider
                             tasks[currentIdx].model = model

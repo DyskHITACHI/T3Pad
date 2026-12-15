@@ -423,10 +423,7 @@ struct CodeAndAgentView: View {
                         .foregroundStyle(T3Theme.textSecondary)
                 }
             }
-            Text(msg.content)
-                .font(.callout)
-                .foregroundStyle(T3Theme.textPrimary)
-                .textSelection(.enabled)
+            MarkdownBubbleView(text: msg.content)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -452,10 +449,14 @@ struct CodeAndAgentView: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            Text(msg.content)
-                .font(msg.role == .tool ? .system(.caption, design: .monospaced) : .callout)
-                .foregroundStyle(T3Theme.textPrimary)
-                .textSelection(.enabled)
+            if msg.role == .tool {
+                Text(msg.content)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(T3Theme.textPrimary)
+                    .textSelection(.enabled)
+            } else {
+                MarkdownBubbleView(text: msg.content)
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

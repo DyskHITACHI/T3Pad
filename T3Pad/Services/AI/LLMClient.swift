@@ -73,6 +73,7 @@ actor LLMClient {
         apiKey: String,
         useOAuthBearer: Bool = false,
         accountID: String? = nil,
+        projectID: String? = nil,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
@@ -84,6 +85,7 @@ actor LLMClient {
                 model: model,
                 apiKey: apiKey,
                 useOAuthBearer: useOAuthBearer,
+                projectID: projectID,
                 systemPrompt: systemPrompt,
                 turns: turns
             )
@@ -93,6 +95,7 @@ actor LLMClient {
                 baseURL: effectiveBase,
                 model: model,
                 apiKey: apiKey,
+                useOAuthBearer: useOAuthBearer,
                 accountID: accountID,
                 systemPrompt: systemPrompt,
                 turns: turns
@@ -302,6 +305,7 @@ actor LLMClient {
         model: String,
         apiKey: String,
         useOAuthBearer: Bool,
+        projectID: String?,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
@@ -354,32 +358,62 @@ actor LLMClient {
         ]
 
         let cleanModel = model.hasPrefix("models/") ? String(model.dropFirst("models/".count)) : model
-        let candidateModels: [String] = [cleanModel, "gemini-2.5-flash"].reduce(into: []) { acc, m in
+        let candidateModels: [String] = [cleanModel, "gemini-3.8-flash", "gemini-2.5-flash"].reduce(into: []) { acc, m in
             if !acc.contains(m) { acc.append(m) }
         }
 
         var lastError: Error?
         var json: [String: Any] = [:]
-        for candidate in candidateModels {
-            let encodedModel = candidate.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? candidate
-            let urlStr = useOAuthBearer
-                ? "\(baseURL)/models/\(encodedModel):generateContent"
-                : "\(baseURL)/models/\(encodedModel):generateContent?key=\(apiKey)"
-            let url = URL(string: urlStr)!
-            let headers = useOAuthBearer ? ["Authorization": "Bearer \(apiKey)"] : [:]
-            do {
-                json = try await postJSON(url: url, headers: headers, body: body)
-                lastError = nil
-                break
-            } catch let err as LLMClientError {
-                if case .httpError(let code, _) = err, (code == 404 || code == 400), candidate != "gemini-2.5-flash" {
-                    lastError = err
-                    continue
+
+        if useOAuthBearer {
+            let effectiveProject = (projectID ?? "").isEmpty ? "aicode-consumers" : projectID!
+            let cloudBases = ["https://cloudcode-pa.googleapis.com", "https://daily-cloudcode-pa.googleapis.com"]
+            outerLoop: for cloudBase in cloudBases {
+                for candidate in candidateModels {
+                    let url = URL(string: "\(cloudBase)/v1internal:generateContent")!
+                    let envelope: [String: Any] = [
+                        "project": effectiveProject,
+                        "model": candidate,
+                        "request": body
+                    ]
+                    let headers = [
+                        "Authorization": "Bearer \(apiKey)",
+                        "User-Agent": "antigravity/1.15.8 darwin/arm64"
+                    ]
+                    do {
+                        let rawJSON = try await postJSON(url: url, headers: headers, body: envelope, useBackgroundSession: false)
+                        json = (rawJSON["response"] as? [String: Any]) ?? rawJSON
+                        lastError = nil
+                        break outerLoop
+                    } catch let err as LLMClientError {
+                        lastError = err
+                        if case .httpError(let code, _) = err {
+                            if code == 401 || code == 403 { throw err }
+                            if code == 404 || code == 400 || code == 429 || code == 503 { continue }
+                        }
+                        throw err
+                    }
                 }
-                throw err
             }
+            if let lastError { throw lastError }
+        } else {
+            for candidate in candidateModels {
+                let encodedModel = candidate.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? candidate
+                let url = URL(string: "\(baseURL)/models/\(encodedModel):generateContent?key=\(apiKey)")!
+                do {
+                    json = try await postJSON(url: url, headers: [:], body: body)
+                    lastError = nil
+                    break
+                } catch let err as LLMClientError {
+                    if case .httpError(let code, _) = err, (code == 404 || code == 400), candidate != "gemini-2.5-flash" {
+                        lastError = err
+                        continue
+                    }
+                    throw err
+                }
+            }
+            if let lastError { throw lastError }
         }
-        if let lastError { throw lastError }
 
         let candidates = json["candidates"] as? [[String: Any]] ?? []
         let firstParts = (candidates.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
@@ -411,10 +445,20 @@ actor LLMClient {
         baseURL: String,
         model: String,
         apiKey: String,
+        useOAuthBearer: Bool = false,
         accountID: String? = nil,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
+        if useOAuthBearer && provider == .openai {
+            return try await callCodexResponses(
+                model: model,
+                accessToken: apiKey,
+                accountID: accountID,
+                systemPrompt: systemPrompt,
+                turns: turns
+            )
+        }
         var headers = ["Authorization": "Bearer \(apiKey)"]
         if let accountID, !accountID.isEmpty {
             headers["ChatGPT-Account-Id"] = accountID
@@ -478,6 +522,170 @@ actor LLMClient {
             }
         }
         throw lastError ?? LLMClientError.malformedResponse("Brak odpowiedzi OpenAI")
+    }
+
+    private func callCodexResponses(
+        model: String,
+        accessToken: String,
+        accountID: String?,
+        systemPrompt: String,
+        turns: [LLMConversationTurn]
+    ) async throws -> LLMStepResponse {
+        let url = URL(string: "https://chatgpt.com/backend-api/codex/responses")!
+
+        var codexInputs: [[String: Any]] = []
+        for turn in turns {
+            if !turn.toolOutputs.isEmpty {
+                for out in turn.toolOutputs {
+                    codexInputs.append([
+                        "type": "function_call_output",
+                        "call_id": out.callID,
+                        "output": out.outputText
+                    ])
+                }
+            } else if !turn.toolCalls.isEmpty {
+                if !turn.text.isEmpty {
+                    codexInputs.append(["role": "assistant", "content": [["type": "output_text", "text": turn.text]]])
+                }
+                for call in turn.toolCalls {
+                    codexInputs.append([
+                        "type": "function_call",
+                        "call_id": call.id,
+                        "name": call.name,
+                        "arguments": call.argumentsJSON
+                    ])
+                }
+            } else {
+                let textType = turn.role == .user ? "input_text" : "output_text"
+                codexInputs.append([
+                    "role": turn.role == .user ? "user" : "assistant",
+                    "content": [["type": textType, "text": turn.text]]
+                ])
+            }
+        }
+
+        let codexTools = Self.toolDefinitions.map { tool -> [String: Any] in
+            [
+                "type": "function",
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": [
+                    "type": "object",
+                    "properties": tool.properties.mapValues { $0.jsonObject(uppercaseType: false) },
+                    "required": tool.required
+                ]
+            ]
+        }
+
+        var candidateModels = [model, "gpt-6-luna", "gpt-5.6-luna", "codex-auto-review"].reduce(into: [String]()) { acc, m in
+            if !m.isEmpty && !acc.contains(m) { acc.append(m) }
+        }
+        if let fetchedSlugs = await fetchCodexLiveSlugs(accessToken: accessToken, accountID: accountID) {
+            for s in fetchedSlugs where !candidateModels.contains(s) {
+                candidateModels.append(s)
+            }
+        }
+
+        var lastError: Error?
+        for candidate in candidateModels {
+            let body: [String: Any] = [
+                "model": candidate,
+                "instructions": systemPrompt,
+                "input": codexInputs,
+                "tools": codexTools,
+                "tool_choice": "auto",
+                "store": false,
+                "stream": true
+            ]
+
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            if let accountID, !accountID.isEmpty {
+                req.setValue(accountID, forHTTPHeaderField: "Chatgpt-Account-Id")
+            }
+            req.setValue("responses=experimental", forHTTPHeaderField: "OpenAI-Beta")
+            req.setValue("Codex Desktop", forHTTPHeaderField: "Originator")
+            req.setValue("Codex Desktop", forHTTPHeaderField: "User-Agent")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+            let (data, response) = try await session.data(for: req)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if !(200..<300).contains(statusCode) {
+                let errText = String(decoding: data, as: UTF8.self)
+                let err = LLMClientError.httpError(statusCode, errText)
+                if statusCode == 400 || statusCode == 404 {
+                    lastError = err
+                    continue
+                }
+                throw err
+            }
+            return parseCodexSSE(data: data)
+        }
+        throw lastError ?? LLMClientError.malformedResponse("Brak dostępnego modelu Codex ChatGPT.")
+    }
+
+    private func fetchCodexLiveSlugs(accessToken: String, accountID: String?) async -> [String]? {
+        guard let url = URL(string: "https://chatgpt.com/backend-api/codex/models?client_version=1.0.0") else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        if let accountID, !accountID.isEmpty {
+            req.setValue(accountID, forHTTPHeaderField: "Chatgpt-Account-Id")
+        }
+        req.setValue("responses=experimental", forHTTPHeaderField: "OpenAI-Beta")
+        req.setValue("Codex Desktop", forHTTPHeaderField: "Originator")
+        req.setValue("Codex Desktop", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = obj["models"] as? [[String: Any]] else {
+            return nil
+        }
+        return models.compactMap { $0["slug"] as? String }
+    }
+
+    private func parseCodexSSE(data: Data) -> LLMStepResponse {
+        let raw = String(decoding: data, as: UTF8.self)
+        var deltaText = ""
+        var finalText = ""
+        var toolCalls: [LLMToolCall] = []
+
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("data:") else { continue }
+            let jsonPart = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+            guard jsonPart != "[DONE]",
+                  let jData = jsonPart.data(using: .utf8),
+                  let event = try? JSONSerialization.jsonObject(with: jData) as? [String: Any],
+                  let type = event["type"] as? String else {
+                continue
+            }
+
+            if type == "response.output_text.delta", let delta = event["delta"] as? String {
+                deltaText += delta
+            } else if type == "response.completed", let respObj = event["response"] as? [String: Any],
+                      let output = respObj["output"] as? [[String: Any]] {
+                for item in output {
+                    let itemType = item["type"] as? String ?? ""
+                    if itemType == "message", let contents = item["content"] as? [[String: Any]] {
+                        for c in contents where (c["type"] as? String) == "output_text" {
+                            if let txt = c["text"] as? String {
+                                finalText += txt
+                            }
+                        }
+                    } else if itemType == "function_call",
+                              let name = item["name"] as? String {
+                        let callID = item["call_id"] as? String ?? UUID().uuidString
+                        let args = item["arguments"] as? String ?? "{}"
+                        toolCalls.append(LLMToolCall(id: callID, name: name, argumentsJSON: args))
+                    }
+                }
+            }
+        }
+        let chosenText = finalText.isEmpty ? deltaText : finalText
+        return LLMStepResponse(assistantText: chosenText, toolCalls: toolCalls)
     }
 
     private func buildOpenAIMessages(

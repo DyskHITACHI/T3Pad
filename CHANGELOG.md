@@ -1,5 +1,10 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-16] v2.2 Natywne endpointy OAuth (Codex ChatGPT + Antigravity Cloud Code) i Markdown w czacie
+- Naprawiono autoryzację **`CO` / `C2` (Codex)** w trybie `iPad Direct`: zamiast płatnego `api.openai.com` klient używa endpointu subskrypcji ChatGPT `https://chatgpt.com/backend-api/codex/responses` (`stream: true`, `Chatgpt-Account-Id`, `OpenAI-Beta: responses=experimental`, `Originator: Codex Desktop`) z pobieraniem dostępnych modeli z `/backend-api/codex/models`.
+- Naprawiono autoryzację i odświeżanie **`AN` / `A2` / `A3` (Antigravity)**: `t3pad_bridge.py` przekazuje kompletny pakiet sesji (`access_token`, `refresh_token`, `client_id`, `client_secret`, `project_id`, `account_id`), a `LLMClient` + `OAuthSessionService` używają natywnego `cloudcode-pa.googleapis.com/v1internal:generateContent` (oraz najpierw odświeżają `access_token` po `HTTP 401`, zanim przełączą konto).
+- Dodano widok `MarkdownBubbleView.swift` w dymkach czatu: formatowanie `inline code` monospace, pogrubień `**tekst**`, nagłówków (`#`, `##`, `###`), list oraz bloków kodu (```` ``` ````) z przyciskiem **Kopiuj**.
+
 ## [2026-12-15] v2.1 Tryb iPad Direct (OAuth), przycisk + Nowy projekt i układ 3 trybów z uchwytem szerokości
 - Naprawiono brak odpowiedzi AI przy wyłączonym PC: dodano `OAuthSessionService` z zapisem zsynchronizowanych sesji OAuth (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`) w Apple `Keychain`, automatycznym odświeżaniem `access_token` przez `refresh_token`, obsługą Bearer OAuth w `LLMClient.swift` oraz automatycznym przełączaniem na **`iPad Direct`** (ze statusem `iPad Direct` vs `PC Host` obok wyboru konta i obsługą lokalnych narzędzi plikowych).
 - Dodano przycisk **`+ Nowy projekt`** nad panelem bocznym (`NewProjectSheet.swift`) z szablonami startowymi (`Pusty`, `HTML/CSS/JS`, `Swift`, `Python`, `Markdown`) w katalogu `Documents/Projects`, importem z Plików oraz klonowaniem GitHuba.
