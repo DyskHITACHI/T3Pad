@@ -4,6 +4,7 @@ struct TaskQueueInspectorView: View {
     @Bindable var agent: AgentOrchestrator
     @Bindable var workspace: WorkspaceManager
     let onOpenDiff: () -> Void
+    var onCollapse: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,9 +22,22 @@ struct TaskQueueInspectorView: View {
                         .progressViewStyle(.circular)
                         .controlSize(.small)
                 }
+                if let onCollapse {
+                    Button {
+                        onCollapse()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(T3Theme.textSecondary)
+                            .padding(6)
+                            .background(T3Theme.subtleSurface)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(12)
-            .background(.bar)
+            .background(T3Theme.elevatedCard)
 
             Divider()
 

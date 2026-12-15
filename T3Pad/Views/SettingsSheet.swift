@@ -64,7 +64,8 @@ struct SettingsSheet: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
                                     ForEach(bridge.accounts) { acc in
-                                        Text("\(acc.badge) • \(acc.isActive ? "Active" : "Off")")
+                                        let hasOAuth = bridge.syncedOAuthBadges.contains(acc.badge)
+                                        Text("\(acc.badge) • \(hasOAuth ? "OAuth Keychain" : (acc.isActive ? "PC" : "Off"))")
                                             .font(.caption2.bold())
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 4)
@@ -92,7 +93,7 @@ struct SettingsSheet: View {
                         }
                     }
 
-                    Section("Presety dostawców AI (1 kliknięcie)") {
+                    Section("Zapasowe klucze API BYOK (opcjonalne, gdy brak OAuth)") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(AIProvider.allCases) { provider in

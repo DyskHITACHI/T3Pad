@@ -4,6 +4,15 @@ Natywny, lokalny workspace AI **T3 Code** zaprojektowany specjalnie dla **iPada 
 
 ## Główne możliwości (po polsku)
 
+- **Tryb samodzielny `iPad Direct` (OAuth bez PC + auto-odświeżanie):**
+  - Gdy mostek PC jest wyłączony (`Offline`), czat automatycznie przełącza się w tryb **`iPad Direct`** i wysyła żądania bezpośrednio z iPada przy użyciu zapisanych w Apple `Keychain` tokenów OAuth kont (**`AN`**, **`A2`**, **`A3`**, **`CO`**, **`C2`**, **`Claude`**) z automatycznym odświeżaniem wygasłych tokenów przez `refresh_token`.
+  - Ręczne klucze API w Ustawieniach działają jako opcjonalny zapas; na dolnym pasku wyświetlany jest czytelny status **`iPad Direct`** vs **`PC Host`**.
+- **Szybkie tworzenie projektów (`+ Nowy projekt`) i przejrzysty panel boczny:**
+  - Przycisk **`+ Nowy projekt`** na górze panelu bocznego tworzy nowe projekty w **`Documents/Projects`** (z szablonami: Pusty, Strona WWW HTML/CSS/JS, Swift, Python, Markdown), importuje z aplikacji Pliki lub podpina GitHub.
+  - Sekcje w panelu bocznym ułożone kolejno: **`Przypięte`** -> **`iPad`** -> **`z t3code`** -> **`Pliki i projekty z iPada`** (tworzenie plików/folderów, zmiana nazwy, edycja i podgląd).
+- **Elastyczny układ 3 trybów i dolny uchwyt szerokości:**
+  - Przycisk układu w prawym górnym pasku przełącza **3 tryby** (`Tylko Czat 100%` -> `2 panele: Kod + Czat` -> `3 panele: Kod + Czat + Kolejka/Diff`), a przytrzymanie otwiera menu wyboru.
+  - Dolna pigułka uchwytu na liniach podziału pozwala płynnie zmieniać szerokość paneli palcem (z haptyką w połowie, resetem po podwójnym stuknięciu i automatycznym zwinięciem po przeciągnięciu do krawędzi) oraz wracać 1 stuknięciem przez pigułkę przy krawędzi.
 - **Zero-Reauth Mostek PC (`T3Pad Host Bridge` -> `t3code`):**
   - Parowanie jednym 6-cyfrowym kodem PIN przez LAN / Tailscale (`bridge/t3pad_bridge.py`, domyślnie port `8787`) — wszystkie aktywne sesje kont na PC (**`AN`**, **`A2`**, **`A3`**, **`CO`**, **`C2`**, **`Claude`**) działają natychmiast na iPadzie bez ponownego logowania lub 2FA.
   - Przełącznik kont **1 kliknięciem** w pasku kompozytora pozwala zmienić konto (np. `AN` ↔ `A2` ↔ `A3`) w połowie wątku w razie limitu zapytań.

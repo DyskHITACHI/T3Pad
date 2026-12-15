@@ -26,6 +26,7 @@ final class T3BridgeSyncService {
 
     var accounts: [T3AccountSession] = T3AccountSession.defaultRoster
     var selectedAccount: T3AccountSession = T3AccountSession.defaultRoster[1] // A2 default
+    var syncedOAuthBadges: Set<String> = []
     var rosterModels: [T3RosterModel] = T3RosterModel.fallbackRoster
     var favoriteModelIDs: Set<String> = ["gemini-4-hydrogen", "gemini-4-neon", "gpt-6-luna", "claude-opus-5-5"]
     var selectedModelID: String = "gemini-4-hydrogen"
@@ -55,6 +56,7 @@ final class T3BridgeSyncService {
     }
 
     func restoreAndStartPolling() async {
+        syncedOAuthBadges = await OAuthSessionService.shared.availableAccountBadges()
         let token = await KeychainStore.shared.loadSecret(for: Self.bridgeTokenKeychainKey) ?? ""
         isPaired = !token.isEmpty
         if isPaired {
@@ -106,6 +108,10 @@ final class T3BridgeSyncService {
         do {
             let boot = try await client.bootstrap(baseURL: hostURLString, token: token)
             hostName = boot.hostName
+            if let oauthList = boot.oauthSessions, !oauthList.isEmpty {
+                await OAuthSessionService.shared.saveSyncedSessions(oauthList)
+                syncedOAuthBadges = await OAuthSessionService.shared.availableAccountBadges()
+            }
             if !boot.accounts.isEmpty {
                 accounts = boot.accounts
                 if !accounts.contains(where: { $0.providerInstanceId == selectedAccount.providerInstanceId }) {
@@ -253,16 +259,22 @@ final class T3BridgeSyncService {
         }
     }
 
-    func sendMessageToActiveThread(_ message: String) async {
+    @discardableResult
+    func sendMessageToActiveThread(_ message: String) async -> Bool {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let tid = selectedThreadId else { return }
-        guard let token = await KeychainStore.shared.loadSecret(for: Self.bridgeTokenKeychainKey), !token.isEmpty else { return }
+        guard !trimmed.isEmpty, let tid = selectedThreadId else { return false }
+        guard let token = await KeychainStore.shared.loadSecret(for: Self.bridgeTokenKeychainKey), !token.isEmpty else {
+            return false
+        }
         do {
             try await client.sendMessage(baseURL: hostURLString, token: token, threadId: tid, message: trimmed)
             selectedThreadMessages = try await client.fetchMessages(baseURL: hostURLString, token: token, threadId: tid)
             await refreshThreadsOnly()
+            return true
         } catch {
+            isConnected = false
             lastError = error.localizedDescription
+            return false
         }
     }
 

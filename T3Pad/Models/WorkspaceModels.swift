@@ -189,11 +189,18 @@ struct WorkspaceProject: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var name: String
     var folderName: String
+    var storageSubfolder: String?
+    var isPinned: Bool?
     var githubOwner: String?
     var githubRepo: String?
     var githubBranch: String
     var createdAt: Date
     var lastOpenedAt: Date
+
+    var pinned: Bool {
+        get { isPinned ?? false }
+        set { isPinned = newValue }
+    }
 
     var githubFullName: String? {
         guard let owner = githubOwner, !owner.isEmpty,
