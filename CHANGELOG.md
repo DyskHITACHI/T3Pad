@@ -1,5 +1,8 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Poprawka Swift 6 Strict Concurrency (Xcode 26.3)
+- Przekonwertowano `LLMClient.toolDefinitions` na w pełni bezpieczny wątkowo typ `Sendable` (`ToolSchemaDefinition` + `ToolPropertySchema`), usunięto przestarzałe `shouldUseExtendedBackgroundIdleMode` w `BackgroundTransferSession.swift` oraz doprecyzowano zasoby `esbuild` w `project.yml`.
+
 ## [2026-12-15] Poprawka runnera CI (Xcode 26/27 na macos-15)
 - Przełączono workflow `.github/workflows/build-ipa.yml` na runner `macos-15` z automatycznym wyborem najnowszego `/Applications/Xcode_26*.app` / `Xcode_27*.app`, omijając zator kolejki arm64 na `macos-latest`.
 

@@ -209,65 +209,84 @@ actor LLMClient {
 
     // MARK: - Tool Schemas
 
-    private static let toolDefinitions: [(name: String, description: String, properties: [String: [String: Any]], required: [String])] = [
-        (
-            "list_files",
-            "List files and directories inside the active iPad workspace.",
-            ["subdirectory": ["type": "string", "description": "Optional relative folder path"]],
-            []
-        ),
-        (
-            "read_file",
-            "Read a line-range chunk of a text file (max 250 lines / 500 KB guard).",
+    private struct ToolPropertySchema: Sendable {
+        let type: String
+        let description: String
+
+        func jsonObject(uppercaseType: Bool) -> [String: String] {
             [
-                "path": ["type": "string", "description": "Relative file path"],
-                "start_line": ["type": "integer", "description": "1-based start line"],
-                "end_line": ["type": "integer", "description": "1-based end line"]
-            ],
-            ["path"]
+                "type": uppercaseType ? type.uppercased() : type,
+                "description": description
+            ]
+        }
+    }
+
+    private struct ToolSchemaDefinition: Sendable {
+        let name: String
+        let description: String
+        let properties: [String: ToolPropertySchema]
+        let required: [String]
+    }
+
+    private static let toolDefinitions: [ToolSchemaDefinition] = [
+        ToolSchemaDefinition(
+            name: "list_files",
+            description: "List files and directories inside the active iPad workspace.",
+            properties: ["subdirectory": ToolPropertySchema(type: "string", description: "Optional relative folder path")],
+            required: []
         ),
-        (
-            "write_file",
-            "Create or overwrite a text file in the workspace.",
-            [
-                "path": ["type": "string", "description": "Relative file path"],
-                "content": ["type": "string", "description": "Complete file contents"]
+        ToolSchemaDefinition(
+            name: "read_file",
+            description: "Read a line-range chunk of a text file (max 250 lines / 500 KB guard).",
+            properties: [
+                "path": ToolPropertySchema(type: "string", description: "Relative file path"),
+                "start_line": ToolPropertySchema(type: "integer", description: "1-based start line"),
+                "end_line": ToolPropertySchema(type: "integer", description: "1-based end line")
             ],
-            ["path", "content"]
+            required: ["path"]
         ),
-        (
-            "patch_file",
-            "Replace an exact existing snippet inside a file.",
-            [
-                "path": ["type": "string", "description": "Relative file path"],
-                "target": ["type": "string", "description": "Exact existing text to replace"],
-                "replacement": ["type": "string", "description": "Replacement text"]
+        ToolSchemaDefinition(
+            name: "write_file",
+            description: "Create or overwrite a text file in the workspace.",
+            properties: [
+                "path": ToolPropertySchema(type: "string", description: "Relative file path"),
+                "content": ToolPropertySchema(type: "string", description: "Complete file contents")
             ],
-            ["path", "target", "replacement"]
+            required: ["path", "content"]
         ),
-        (
-            "delete_file",
-            "Delete a file from the workspace.",
-            ["path": ["type": "string", "description": "Relative file path"]],
-            ["path"]
-        ),
-        (
-            "search_text",
-            "Search for text across workspace text files.",
-            [
-                "query": ["type": "string", "description": "Search text"],
-                "subdirectory": ["type": "string", "description": "Optional folder filter"]
+        ToolSchemaDefinition(
+            name: "patch_file",
+            description: "Replace an exact existing snippet inside a file.",
+            properties: [
+                "path": ToolPropertySchema(type: "string", description: "Relative file path"),
+                "target": ToolPropertySchema(type: "string", description: "Exact existing text to replace"),
+                "replacement": ToolPropertySchema(type: "string", description: "Replacement text")
             ],
-            ["query"]
+            required: ["path", "target", "replacement"]
         ),
-        (
-            "fetch_web_asset",
-            "Fetch an HTTP/HTTPS asset or API response and optionally save it into the workspace.",
-            [
-                "url": ["type": "string", "description": "HTTP/HTTPS URL"],
-                "save_path": ["type": "string", "description": "Optional relative destination path"]
+        ToolSchemaDefinition(
+            name: "delete_file",
+            description: "Delete a file from the workspace.",
+            properties: ["path": ToolPropertySchema(type: "string", description: "Relative file path")],
+            required: ["path"]
+        ),
+        ToolSchemaDefinition(
+            name: "search_text",
+            description: "Search for text across workspace text files.",
+            properties: [
+                "query": ToolPropertySchema(type: "string", description: "Search text"),
+                "subdirectory": ToolPropertySchema(type: "string", description: "Optional folder filter")
             ],
-            ["url"]
+            required: ["query"]
+        ),
+        ToolSchemaDefinition(
+            name: "fetch_web_asset",
+            description: "Fetch an HTTP/HTTPS asset or API response and optionally save it into the workspace.",
+            properties: [
+                "url": ToolPropertySchema(type: "string", description: "HTTP/HTTPS URL"),
+                "save_path": ToolPropertySchema(type: "string", description: "Optional relative destination path")
+            ],
+            required: ["url"]
         )
     ]
 
@@ -316,13 +335,7 @@ actor LLMClient {
                 "description": tool.description,
                 "parameters": [
                     "type": "OBJECT",
-                    "properties": tool.properties.mapValues { prop -> [String: Any] in
-                        var copy = prop
-                        if let t = copy["type"] as? String {
-                            copy["type"] = t.uppercased()
-                        }
-                        return copy
-                    },
+                    "properties": tool.properties.mapValues { $0.jsonObject(uppercaseType: true) },
                     "required": tool.required
                 ]
             ]
@@ -387,7 +400,7 @@ actor LLMClient {
                     "description": tool.description,
                     "parameters": [
                         "type": "object",
-                        "properties": tool.properties,
+                        "properties": tool.properties.mapValues { $0.jsonObject(uppercaseType: false) },
                         "required": tool.required
                     ]
                 ]
@@ -589,7 +602,7 @@ actor LLMClient {
                 "description": tool.description,
                 "input_schema": [
                     "type": "object",
-                    "properties": tool.properties,
+                    "properties": tool.properties.mapValues { $0.jsonObject(uppercaseType: false) },
                     "required": tool.required
                 ]
             ]
