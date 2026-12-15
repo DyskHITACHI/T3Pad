@@ -1,0 +1,21 @@
+# Xcode & build outputs
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+Payload/
+*.ipa
+*.xcarchive
+.DS_Store
+
+# Bundled during CI build (or fetched via scripts/fetch-esbuild.sh)
+T3Pad/Resources/esbuild/browser.min.js
+T3Pad/Resources/esbuild/esbuild.wasm
+
+# Local test artifacts
+__pycache__/
+*.pyc
+Tests/__pycache__/
+Tests/node_modules/
+Tests/.tmp/
+*.log

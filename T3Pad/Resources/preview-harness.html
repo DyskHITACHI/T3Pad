@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' http://localhost:* https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: http://localhost:* https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' http://localhost:* https:; img-src 'self' data: blob: http://localhost:* https:; media-src 'self' data: blob: http://localhost:* https:; connect-src 'self' http://localhost:* https:; worker-src 'self' blob: http://localhost:*;" />
+  <title>T3Pad Live Preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark light; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    }
+    #t3pad-status-bar {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      z-index: 99999;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    #t3pad-error-overlay {
+      display: none;
+      position: fixed;
+      inset: 16px;
+      z-index: 99998;
+      padding: 20px;
+      border-radius: 16px;
+      background: rgba(127, 29, 29, 0.94);
+      color: #fef2f2;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      overflow: auto;
+      border: 1px solid rgba(248, 113, 113, 0.5);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <div id="root"></div>
+  <div id="t3pad-error-overlay"></div>
+  <div id="t3pad-status-bar">Inicjalizacja esbuild-wasm...</div>
+
+  <script>
+    (function () {
+      const statusEl = document.getElementById('t3pad-status-bar');
+      const errorEl = document.getElementById('t3pad-error-overlay');
+      const rootEl = document.getElementById('root');
+
+      let esbuildInitPromise = null;
+      let currentRevision = null;
+      let activeModuleScript = null;
+
+      function postNative(level, message) {
+        try {
+          if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.t3padConsole) {
+            window.webkit.messageHandlers.t3padConsole.postMessage({
+              level: String(level),
+              message: String(message),
+              timestamp: Date.now()
+            });
+          }
+        } catch (_) {}
+      }
+
+      ['log', 'warn', 'error'].forEach(function (level) {
+        const orig = console[level].bind(console);
+        console[level] = function () {
+          const text = Array.from(arguments).map(function (arg) {
+            if (typeof arg === 'string') return arg;
+            try { return JSON.stringify(arg); } catch (_) { return String(arg); }
+          }).join(' ');
+          postNative(level, text);
+          orig.apply(console, arguments);
+        };
+      });
+
+      window.addEventListener('error', function (ev) {
+        const msg = ev.message || 'Nieznany błąd środowiska JS';
+        showError('Błąd wykonania JS', msg);
+        postNative('error', msg);
+      });
+
+      window.addEventListener('unhandledrejection', function (ev) {
+        const msg = ev.reason ? (ev.reason.stack || String(ev.reason)) : 'Unhandled Promise Rejection';
+        showError('Błąd asynchroniczny', msg);
+        postNative('error', msg);
+      });
+
+      function setStatus(text, hideAfterMs) {
+        statusEl.textContent = text;
+        statusEl.style.opacity = '1';
+        if (hideAfterMs) {
+          setTimeout(function () {
+            statusEl.style.opacity = '0.35';
+          }, hideAfterMs);
+        }
+      }
+
+      function showError(title, details) {
+        errorEl.style.display = 'block';
+        errorEl.innerHTML = '<strong>' + escapeHtml(title) + '</strong><pre style="white-space:pre-wrap;margin-top:8px;">' + escapeHtml(details) + '</pre>';
+        setStatus('Błąd kompilacji');
+      }
+
+      function clearError() {
+        errorEl.style.display = 'none';
+        errorEl.innerHTML = '';
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      function loadScript(src) {
+        return new Promise(function (resolve, reject) {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = function () { resolve(src); };
+          s.onerror = function () { reject(new Error('Nie udało się załadować: ' + src)); };
+          document.head.appendChild(s);
+        });
+      }
+
+      async function ensureEsbuild() {
+        if (esbuildInitPromise) return esbuildInitPromise;
+        esbuildInitPromise = (async function () {
+          let wasmURL = '/__t3pad_esbuild/esbuild.wasm';
+          try {
+            await loadScript('/__t3pad_esbuild/browser.min.js');
+          } catch (_) {
+            setStatus('Ładowanie esbuild-wasm z CDN...');
+            await loadScript('https://cdn.jsdelivr.net/npm/esbuild-wasm@0.28.2/lib/browser.min.js');
+            wasmURL = 'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.28.2/esbuild.wasm';
+          }
+          try {
+            await window.esbuild.initialize({ wasmURL: wasmURL, worker: true });
+          } catch (workerErr) {
+            postNative('warn', 'WebWorker fallback to single-thread esbuild: ' + workerErr.message);
+            await window.esbuild.initialize({ wasmURL: wasmURL, worker: false });
+          }
+        })();
+        return esbuildInitPromise;
+      }
+
+      function normalizePath(p) {
+        const parts = p.split('/');
+        const stack = [];
+        for (const part of parts) {
+          if (!part || part === '.') continue;
+          if (part === '..') stack.pop();
+          else stack.push(part);
+        }
+        return '/' + stack.join('/');
+      }
+
+      function inferLoader(path) {
+        const lower = path.toLowerCase();
+        if (lower.endsWith('.tsx')) return 'tsx';
+        if (lower.endsWith('.ts')) return 'ts';
+        if (lower.endsWith('.jsx')) return 'jsx';
+        if (lower.endsWith('.js') || lower.endsWith('.mjs')) return 'js';
+        if (lower.endsWith('.css')) return 'css';
+        if (lower.endsWith('.json')) return 'json';
+        return 'text';
+      }
+
+      function createVfsPlugin(fileMap) {
+        const candidates = function (basePath) {
+          const exts = ['', '.tsx', '.ts', '.jsx', '.js', '.css', '.json', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'];
+          for (const ext of exts) {
+            const p = basePath + ext;
+            if (Object.prototype.hasOwnProperty.call(fileMap, p)) return p;
+          }
+          return null;
+        };
+
+        return {
+          name: 't3pad-vfs',
+          setup: function (build) {
+            build.onResolve({ filter: /.*/ }, function (args) {
+              if (args.kind === 'entry-point') {
+                const direct = candidates(args.path.startsWith('/') ? args.path : '/' + args.path);
+                return direct ? { path: direct, namespace: 'vfs' } : null;
+              }
+              if (args.path.startsWith('http://') || args.path.startsWith('https://')) {
+                return { path: args.path, external: true };
+              }
+              if (args.path.startsWith('.') || args.path.startsWith('/')) {
+                let baseDir = '/';
+                if (args.importer && args.importer.startsWith('/')) {
+                  const slash = args.importer.lastIndexOf('/');
+                  baseDir = slash > 0 ? args.importer.slice(0, slash) : '/';
+                } else if (args.resolveDir && args.resolveDir.startsWith('/')) {
+                  baseDir = args.resolveDir;
+                }
+                const joined = args.path.startsWith('/')
+                  ? normalizePath(args.path)
+                  : normalizePath(baseDir + '/' + args.path);
+                const resolved = candidates(joined);
+                if (resolved) {
+                  return { path: resolved, namespace: 'vfs' };
+                }
+              }
+              if (Object.prototype.hasOwnProperty.call(fileMap, '/' + args.path)) {
+                return { path: '/' + args.path, namespace: 'vfs' };
+              }
+              // External npm dependency via esm.sh (React 19 compatible)
+              const cleanPkg = args.path;
+              return {
+                path: 'https://esm.sh/' + cleanPkg + '?dev',
+                external: true
+              };
+            });
+
+            build.onLoad({ filter: /.*/, namespace: 'vfs' }, function (args) {
+              const content = fileMap[args.path];
+              if (typeof content !== 'string') {
+                return { errors: [{ text: 'Nie znaleziono pliku w workspace: ' + args.path }] };
+              }
+              const idx = args.path.lastIndexOf('/');
+              const resolveDir = idx > 0 ? args.path.slice(0, idx) : '/';
+              const loader = inferLoader(args.path);
+              if (loader === 'css') {
+                const jsCss = '(function(){const s=document.createElement("style");s.dataset.t3padCss=' +
+                  JSON.stringify(args.path) + ';s.textContent=' + JSON.stringify(content) +
+                  ';document.head.appendChild(s);})();';
+                return { contents: jsCss, loader: 'js', resolveDir: resolveDir };
+              }
+              return { contents: content, loader: loader, resolveDir: resolveDir };
+            });
+          }
+        };
+      }
+
+      async function compileWorkspaceFromManifest(manifest) {
+        const fileMap = {};
+        const paths = manifest.sourceFiles || [];
+        await Promise.all(paths.map(async function (relPath) {
+          const resp = await fetch('/' + relPath.replace(/^\/+/, ''), { cache: 'no-store' });
+          if (resp.ok) {
+            fileMap['/' + relPath.replace(/^\/+/, '')] = await resp.text();
+          }
+        }));
+
+        // Clear previously injected dynamic CSS
+        document.querySelectorAll('style[data-t3pad-css]').forEach(function (el) { el.remove(); });
+
+        if (!manifest.entry || manifest.mode === 'html') {
+          const html = fileMap['/index.html'] || '<h1>Brak pliku index.html</h1>';
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          rootEl.innerHTML = doc.body ? doc.body.innerHTML : html;
+          setStatus('Tryb HTML · Live', 1800);
+          return;
+        }
+
+        await ensureEsbuild();
+        setStatus('Kompilacja TSX/TS...');
+
+        const entryPath = '/' + manifest.entry.replace(/^\/+/, '');
+        const result = await window.esbuild.build({
+          entryPoints: [entryPath],
+          bundle: true,
+          format: 'esm',
+          target: ['es2022', 'safari17'],
+          jsx: 'automatic',
+          jsxImportSource: 'react',
+          plugins: [createVfsPlugin(fileMap)],
+          write: false
+        });
+
+        if (result.warnings && result.warnings.length > 0) {
+          console.warn('Ostrzeżenia esbuild:', result.warnings.map(function (w) { return w.text; }).join('\n'));
+        }
+
+        const jsOutput = result.outputFiles && result.outputFiles[0] ? result.outputFiles[0].text : '';
+        if (activeModuleScript) {
+          activeModuleScript.remove();
+          activeModuleScript = null;
+        }
+        rootEl.innerHTML = '';
+        const mountDiv = document.createElement('div');
+        mountDiv.id = 'app-root';
+        rootEl.appendChild(mountDiv);
+
+        // Execute ESM bundle cleanly via Blob URL so import statements resolve in Safari/WKWebView
+        const blob = new Blob([jsOutput], { type: 'text/javascript' });
+        const blobUrl = URL.createObjectURL(blob);
+        const modScript = document.createElement('script');
+        modScript.type = 'module';
+        modScript.src = blobUrl;
+        modScript.onload = function () { URL.revokeObjectURL(blobUrl); };
+        modScript.onerror = function (err) {
+          URL.revokeObjectURL(blobUrl);
+          showError('Błąd ładowania modułu ES', String(err));
+        };
+        activeModuleScript = modScript;
+        document.body.appendChild(modScript);
+        setStatus('esbuild-wasm · Gotowe', 2000);
+      }
+
+      async function refreshWorkspace(force) {
+        try {
+          const revResp = await fetch('/__t3pad_revision', { cache: 'no-store' });
+          const revText = await revResp.text();
+          if (!force && revText === currentRevision) return;
+          currentRevision = revText;
+          clearError();
+          const manifestResp = await fetch('/__t3pad_manifest.json', { cache: 'no-store' });
+          const manifest = await manifestResp.json();
+          await compileWorkspaceFromManifest(manifest);
+          postNative('log', 'Odświeżono podgląd (rewizja ' + currentRevision + ')');
+        } catch (err) {
+          showError('Błąd podglądu Live', err && err.stack ? err.stack : String(err));
+          postNative('error', err && err.message ? err.message : String(err));
+        }
+      }
+
+      // Expose helper for headless Node/browser automated test harness
+      window.__T3PadPreview = {
+        ensureEsbuild: ensureEsbuild,
+        createVfsPlugin: createVfsPlugin,
+        compileVirtualFiles: async function (entry, files) {
+          await ensureEsbuild();
+          return window.esbuild.build({
+            entryPoints: [entry],
+            bundle: true,
+            format: 'esm',
+            target: ['es2022', 'safari17'],
+            jsx: 'automatic',
+            jsxImportSource: 'react',
+            plugins: [createVfsPlugin(files)],
+            write: false
+          });
+        },
+        refreshWorkspace: refreshWorkspace
+      };
+
+      if (location.protocol.startsWith('http')) {
+        refreshWorkspace(true);
+        setInterval(function () { refreshWorkspace(false); }, 900);
+      }
+    })();
+  </script>
+</body>
+</html>
