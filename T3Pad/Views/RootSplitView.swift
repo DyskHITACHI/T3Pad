@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootSplitView: View {
     @Bindable var workspace: WorkspaceManager
+    @Bindable var modelCatalog: ModelCatalogService
     @Bindable var agent: AgentOrchestrator
     @Bindable var localServer: LocalHTTPServer
     @Bindable var mediaComposer: MediaComposerService
@@ -82,7 +83,7 @@ struct RootSplitView: View {
             GitHubSyncSheet(workspace: workspace)
         }
         .fullScreenCover(isPresented: $showSettings) {
-            SettingsSheet(agent: agent)
+            SettingsSheet(agent: agent, modelCatalog: modelCatalog)
         }
         .onChange(of: workspace.workspaceRevision) { _, _ in
             previewReloadToken &+= 1
@@ -93,7 +94,7 @@ struct RootSplitView: View {
     private var mainWorkspacePane: some View {
         switch selectedTab {
         case .codeAndAI:
-            CodeAndAgentView(workspace: workspace, agent: agent)
+            CodeAndAgentView(workspace: workspace, modelCatalog: modelCatalog, agent: agent)
         case .diff:
             DiffReviewView(workspace: workspace, onOpenGitHubPush: { showGitHubSync = true })
         case .livePreview:
@@ -108,6 +109,7 @@ struct RootSplitView: View {
         case .mediaStudio:
             MediaStudioView(
                 workspace: workspace,
+                modelCatalog: modelCatalog,
                 agent: agent,
                 mediaComposer: mediaComposer
             )

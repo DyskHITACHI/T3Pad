@@ -25,14 +25,14 @@ final class AgentOrchestrator {
             ChatMessage(
                 id: UUID(),
                 role: .system,
-                content: "T3Pad Agent gotowy (iPad A16 · 6 GB RAM · Routing BYOK Cloud API · Tryb tła BGContinuedProcessingTask). Wpisz zadanie, a agent wykona je nawet przy zablokowanym ekranie.",
+                content: "T3Pad Agent gotowy (iPad A16 · 6 GB RAM · Auto-Failover 429/503 · Tryb tła BGContinuedProcessingTask). Obsługuje Gemini 4/Neon, OpenAI Neon, NVIDIA NIM, OpenRouter, Groq, Mistral i Anthropic.",
                 timestamp: Date(),
                 toolName: nil
             )
         ]
     }
 
-    func restoreCheckpointIfNeeded(workspace: WorkspaceManager) async {
+    func restoreCheckpointIfNeeded(workspace: WorkspaceManager, catalog: ModelCatalogService) async {
         guard !didRestoreCheckpoint else { return }
         didRestoreCheckpoint = true
 
@@ -55,16 +55,20 @@ final class AgentOrchestrator {
                 timestamp: Date(),
                 toolName: nil
             ))
-            await drainQueue(workspace: workspace)
+            await drainQueue(workspace: workspace, catalog: catalog)
         }
     }
 
-    func selectProvider(_ provider: AIProvider) {
+    func selectProvider(_ provider: AIProvider, catalog: ModelCatalogService? = nil) {
         selectedProvider = provider
-        selectedModel = provider.defaultModel
+        if let catalog {
+            selectedModel = catalog.availableModels(for: provider).first ?? provider.defaultModel
+        } else {
+            selectedModel = provider.defaultModel
+        }
     }
 
-    func enqueueAndRun(prompt: String, workspace: WorkspaceManager) {
+    func enqueueAndRun(prompt: String, workspace: WorkspaceManager, catalog: ModelCatalogService) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -96,7 +100,7 @@ final class AgentOrchestrator {
         Task {
             await persistCheckpoint(activeCheckpoint: activeCheckpoint)
             if !isRunning {
-                await drainQueue(workspace: workspace)
+                await drainQueue(workspace: workspace, catalog: catalog)
             }
         }
     }
@@ -126,7 +130,7 @@ final class AgentOrchestrator {
         try? await AgentCheckpointStore.shared.saveSnapshot(snapshot)
     }
 
-    private func drainQueue(workspace: WorkspaceManager) async {
+    private func drainQueue(workspace: WorkspaceManager, catalog: ModelCatalogService) async {
         isRunning = true
         pauseRequestedForExpiration = false
         defer {
@@ -139,6 +143,7 @@ final class AgentOrchestrator {
             await executeTask(
                 taskID: checkpoint.taskID,
                 workspace: workspace,
+                catalog: catalog,
                 resumingFrom: checkpoint
             )
             if pauseRequestedForExpiration { return }
@@ -148,13 +153,14 @@ final class AgentOrchestrator {
             if pauseRequestedForExpiration { break }
             let nextID = queuedTaskIDs.removeFirst()
             await persistCheckpoint(activeCheckpoint: nil)
-            await executeTask(taskID: nextID, workspace: workspace, resumingFrom: nil)
+            await executeTask(taskID: nextID, workspace: workspace, catalog: catalog, resumingFrom: nil)
         }
     }
 
     private func executeTask(
         taskID: UUID,
         workspace: WorkspaceManager,
+        catalog: ModelCatalogService,
         resumingFrom checkpoint: ActiveAgentRunCheckpoint?
     ) async {
         guard let idx = tasks.firstIndex(where: { $0.id == taskID }) else {
@@ -190,10 +196,23 @@ final class AgentOrchestrator {
             }
         }
 
-        let provider = tasks[idx].provider
-        let model = tasks[idx].model
-        guard let apiKey = await KeychainStore.shared.loadSecret(for: provider.keychainKey), !apiKey.isEmpty else {
-            let errText = LLMClientError.missingAPIKey(provider).localizedDescription
+        var currentProvider = tasks[idx].provider
+        var currentModel = tasks[idx].model
+        var currentKey = await KeychainStore.shared.loadSecret(for: currentProvider.keychainKey) ?? ""
+
+        if currentKey.isEmpty, catalog.autoFailoverEnabled,
+           let fallback = await nextFailoverCandidate(excluding: [], catalog: catalog) {
+            currentProvider = fallback.provider
+            currentModel = fallback.model
+            currentKey = fallback.apiKey
+            if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+                tasks[currentIdx].provider = currentProvider
+                tasks[currentIdx].model = currentModel
+            }
+        }
+
+        guard !currentKey.isEmpty else {
+            let errText = LLMClientError.missingAPIKey(currentProvider).localizedDescription
             tasks[idx].status = .failed
             tasks[idx].summary = errText
             tasks[idx].updatedAt = Date()
@@ -258,18 +277,20 @@ final class AgentOrchestrator {
                 )
                 backgroundProgressFraction = Double(iteration + 1) / Double(maxIterations)
 
-                let response = try await LLMClient.shared.runAgentStep(
-                    provider: provider,
-                    model: model,
-                    apiKey: apiKey,
+                let stepResult = try await runStepWithFailover(
+                    provider: &currentProvider,
+                    model: &currentModel,
+                    apiKey: &currentKey,
+                    taskID: taskID,
                     systemPrompt: systemPrompt,
-                    turns: turns
+                    turns: turns,
+                    catalog: catalog
                 )
 
-                if response.toolCalls.isEmpty {
-                    let finalAnswer = response.assistantText.isEmpty
+                if stepResult.toolCalls.isEmpty {
+                    let finalAnswer = stepResult.assistantText.isEmpty
                         ? "Zadanie zakończone."
-                        : response.assistantText
+                        : stepResult.assistantText
 
                     messages.append(ChatMessage(
                         id: UUID(),
@@ -296,13 +317,13 @@ final class AgentOrchestrator {
 
                 turns.append(LLMConversationTurn(
                     role: .assistant,
-                    text: response.assistantText,
-                    toolCalls: response.toolCalls,
+                    text: stepResult.assistantText,
+                    toolCalls: stepResult.toolCalls,
                     toolOutputs: []
                 ))
 
                 var outputs: [LLMToolOutput] = []
-                for call in response.toolCalls {
+                for call in stepResult.toolCalls {
                     let execution = await executeSingleTool(
                         call: call,
                         projectRoot: projectRoot,
@@ -346,7 +367,6 @@ final class AgentOrchestrator {
                         outputText: execution.output
                     ))
 
-                    // Persist after every completed tool call so zero tokens/work are lost on suspension
                     await persistCheckpoint(activeCheckpoint: ActiveAgentRunCheckpoint(
                         taskID: taskID,
                         projectID: activeProject.id,
@@ -405,6 +425,68 @@ final class AgentOrchestrator {
             await persistCheckpoint(activeCheckpoint: nil)
             await BackgroundExecutionCoordinator.shared.completeContinuedTask(kind: .agentTask, success: false)
         }
+    }
+
+    private func runStepWithFailover(
+        provider: inout AIProvider,
+        model: inout String,
+        apiKey: inout String,
+        taskID: UUID,
+        systemPrompt: String,
+        turns: [LLMConversationTurn],
+        catalog: ModelCatalogService
+    ) async throws -> LLMStepResponse {
+        var attempted = Set<AIProvider>()
+
+        while true {
+            attempted.insert(provider)
+            let baseURL = catalog.baseURL(for: provider)
+            do {
+                return try await LLMClient.shared.runAgentStep(
+                    provider: provider,
+                    baseURL: baseURL,
+                    model: model,
+                    apiKey: apiKey,
+                    systemPrompt: systemPrompt,
+                    turns: turns
+                )
+            } catch let err as LLMClientError where err.isRateLimitOrUnavailable && catalog.autoFailoverEnabled {
+                guard let candidate = await nextFailoverCandidate(excluding: attempted, catalog: catalog) else {
+                    throw err
+                }
+                let code = err.httpStatusCode ?? 429
+                let previousName = provider.shortName
+                provider = candidate.provider
+                model = candidate.model
+                apiKey = candidate.apiKey
+
+                if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+                    tasks[currentIdx].provider = provider
+                    tasks[currentIdx].model = model
+                }
+                messages.append(ChatMessage(
+                    id: UUID(),
+                    role: .system,
+                    content: "Auto-Failover (HTTP \(code) z \(previousName)): przełączono na \(provider.shortName) (\(model)) z zachowaniem kontekstu.",
+                    timestamp: Date(),
+                    toolName: nil
+                ))
+            }
+        }
+    }
+
+    private func nextFailoverCandidate(
+        excluding attempted: Set<AIProvider>,
+        catalog: ModelCatalogService
+    ) async -> (provider: AIProvider, model: String, apiKey: String)? {
+        for candidate in AIProvider.failoverPriority where !attempted.contains(candidate) {
+            if let key = await KeychainStore.shared.loadSecret(for: candidate.keychainKey),
+               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let model = catalog.availableModels(for: candidate).first ?? candidate.defaultModel
+                return (candidate, model, key)
+            }
+        }
+        return nil
     }
 
     private func executeSingleTool(

@@ -5,6 +5,16 @@ enum LLMClientError: LocalizedError, Sendable {
     case httpError(Int, String)
     case malformedResponse(String)
 
+    var httpStatusCode: Int? {
+        if case .httpError(let code, _) = self { return code }
+        return nil
+    }
+
+    var isRateLimitOrUnavailable: Bool {
+        guard let code = httpStatusCode else { return false }
+        return code == 429 || code == 503
+    }
+
     var errorDescription: String? {
         switch self {
         case .missingAPIKey(let provider):
@@ -58,29 +68,52 @@ actor LLMClient {
 
     func runAgentStep(
         provider: AIProvider,
+        baseURL: String? = nil,
         model: String,
         apiKey: String,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
-        switch provider {
+        let effectiveBase = normalizedBaseURL(baseURL, for: provider)
+        switch provider.apiFormat {
         case .gemini:
-            return try await callGemini(model: model, apiKey: apiKey, systemPrompt: systemPrompt, turns: turns)
-        case .openai:
-            return try await callOpenAI(model: model, apiKey: apiKey, systemPrompt: systemPrompt, turns: turns)
+            return try await callGemini(
+                baseURL: effectiveBase,
+                model: model,
+                apiKey: apiKey,
+                systemPrompt: systemPrompt,
+                turns: turns
+            )
+        case .openAICompatible:
+            return try await callOpenAICompatible(
+                provider: provider,
+                baseURL: effectiveBase,
+                model: model,
+                apiKey: apiKey,
+                systemPrompt: systemPrompt,
+                turns: turns
+            )
         case .anthropic:
-            return try await callAnthropic(model: model, apiKey: apiKey, systemPrompt: systemPrompt, turns: turns)
+            return try await callAnthropic(
+                baseURL: effectiveBase,
+                model: model,
+                apiKey: apiKey,
+                systemPrompt: systemPrompt,
+                turns: turns
+            )
         }
     }
 
     func generateStoryboard(
         provider: AIProvider,
+        baseURL: String? = nil,
         model: String,
         apiKey: String,
         prompt: String,
         assetNames: [String],
         jpegThumbnails: [Data]
     ) async throws -> MediaStoryboardPlan {
+        let effectiveBase = normalizedBaseURL(baseURL, for: provider)
         let system = """
         Jesteś reżyserem wideo AI w T3Pad na iPadOS. Zwróć WYŁĄCZNIE poprawny obiekt JSON zgodny ze schematem:
         {
@@ -95,7 +128,7 @@ actor LLMClient {
         """
 
         let rawText: String
-        switch provider {
+        switch provider.apiFormat {
         case .gemini:
             var parts: [[String: Any]] = [["text": prompt]]
             for imgData in jpegThumbnails.prefix(4) {
@@ -111,11 +144,12 @@ actor LLMClient {
                 "contents": [["role": "user", "parts": parts]],
                 "generationConfig": ["responseMimeType": "application/json"]
             ]
-            let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(apiKey)")!
+            let encodedModel = model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? model
+            let url = URL(string: "\(effectiveBase)/models/\(encodedModel):generateContent?key=\(apiKey)")!
             let json = try await postJSON(url: url, headers: [:], body: payload)
             rawText = extractGeminiText(json)
 
-        case .openai:
+        case .openAICompatible:
             var contentBlocks: [[String: Any]] = [["type": "text", "text": prompt]]
             for imgData in jpegThumbnails.prefix(4) {
                 contentBlocks.append([
@@ -131,8 +165,10 @@ actor LLMClient {
                     ["role": "user", "content": contentBlocks]
                 ]
             ]
-            let url = URL(string: "https://api.openai.com/v1/chat/completions")!
-            let json = try await postJSON(url: url, headers: ["Authorization": "Bearer \(apiKey)"], body: payload)
+            var headers = ["Authorization": "Bearer \(apiKey)"]
+            for (k, v) in provider.extraHeaders { headers[k] = v }
+            let url = URL(string: "\(effectiveBase)/chat/completions")!
+            let json = try await postJSON(url: url, headers: headers, body: payload)
             rawText = extractOpenAIText(json)
 
         case .anthropic:
@@ -154,7 +190,7 @@ actor LLMClient {
                 "system": system,
                 "messages": [["role": "user", "content": contentBlocks]]
             ]
-            let url = URL(string: "https://api.anthropic.com/v1/messages")!
+            let url = URL(string: "\(effectiveBase)/messages")!
             let json = try await postJSON(
                 url: url,
                 headers: ["x-api-key": apiKey, "anthropic-version": "2023-06-01"],
@@ -238,6 +274,7 @@ actor LLMClient {
     // MARK: - Provider Calls
 
     private func callGemini(
+        baseURL: String,
         model: String,
         apiKey: String,
         systemPrompt: String,
@@ -297,7 +334,9 @@ actor LLMClient {
             "tools": [["functionDeclarations": declarations]]
         ]
 
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(apiKey)")!
+        let cleanModel = model.hasPrefix("models/") ? String(model.dropFirst("models/".count)) : model
+        let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
+        let url = URL(string: "\(baseURL)/models/\(encodedModel):generateContent?key=\(apiKey)")!
         let json = try await postJSON(url: url, headers: [:], body: body)
 
         let candidates = json["candidates"] as? [[String: Any]] ?? []
@@ -325,46 +364,21 @@ actor LLMClient {
         return LLMStepResponse(assistantText: texts.joined(separator: "\n"), toolCalls: calls)
     }
 
-    private func callOpenAI(
+    private func callOpenAICompatible(
+        provider: AIProvider,
+        baseURL: String,
         model: String,
         apiKey: String,
         systemPrompt: String,
         turns: [LLMConversationTurn]
     ) async throws -> LLMStepResponse {
-        var messages: [[String: Any]] = [["role": "system", "content": systemPrompt]]
-        for turn in turns {
-            if !turn.toolOutputs.isEmpty {
-                for out in turn.toolOutputs {
-                    messages.append([
-                        "role": "tool",
-                        "tool_call_id": out.callID,
-                        "content": out.outputText
-                    ])
-                }
-            } else if !turn.toolCalls.isEmpty {
-                let serializedCalls = turn.toolCalls.map { call -> [String: Any] in
-                    [
-                        "id": call.id,
-                        "type": "function",
-                        "function": [
-                            "name": call.name,
-                            "arguments": call.argumentsJSON
-                        ]
-                    ]
-                }
-                messages.append([
-                    "role": "assistant",
-                    "content": turn.text.isEmpty ? NSNull() : turn.text,
-                    "tool_calls": serializedCalls
-                ])
-            } else {
-                messages.append([
-                    "role": turn.role == .user ? "user" : "assistant",
-                    "content": turn.text
-                ])
-            }
+        var headers = ["Authorization": "Bearer \(apiKey)"]
+        for (k, v) in provider.extraHeaders {
+            headers[k] = v
         }
+        let url = URL(string: "\(baseURL)/chat/completions")!
 
+        let nativeMessages = buildOpenAIMessages(systemPrompt: systemPrompt, turns: turns, flattenToolsAsText: false)
         let tools = Self.toolDefinitions.map { tool -> [String: Any] in
             [
                 "type": "function",
@@ -380,15 +394,84 @@ actor LLMClient {
             ]
         }
 
-        let body: [String: Any] = [
+        let nativeBody: [String: Any] = [
             "model": model,
-            "messages": messages,
-            "tools": tools
+            "messages": nativeMessages,
+            "tools": tools,
+            "tool_choice": "auto"
         ]
 
-        let url = URL(string: "https://api.openai.com/v1/chat/completions")!
-        let json = try await postJSON(url: url, headers: ["Authorization": "Bearer \(apiKey)"], body: body)
+        do {
+            let json = try await postJSON(url: url, headers: headers, body: nativeBody)
+            return parseOpenAIStep(json: json, allowPromptJSONFallback: true)
+        } catch let err as LLMClientError {
+            if case .httpError(let code, let body) = err,
+               isUnsupportedToolsError(statusCode: code, body: body) {
+                let fallbackSystem = systemPrompt + "\n\n" + structuredToolPromptAppendix()
+                let fallbackMessages = buildOpenAIMessages(systemPrompt: fallbackSystem, turns: turns, flattenToolsAsText: true)
+                let fallbackBody: [String: Any] = [
+                    "model": model,
+                    "messages": fallbackMessages
+                ]
+                let json = try await postJSON(url: url, headers: headers, body: fallbackBody)
+                return parseOpenAIStep(json: json, allowPromptJSONFallback: true)
+            }
+            throw err
+        }
+    }
 
+    private func buildOpenAIMessages(
+        systemPrompt: String,
+        turns: [LLMConversationTurn],
+        flattenToolsAsText: Bool
+    ) -> [[String: Any]] {
+        var messages: [[String: Any]] = [["role": "system", "content": systemPrompt]]
+        for turn in turns {
+            if !turn.toolOutputs.isEmpty {
+                if flattenToolsAsText {
+                    let summary = turn.toolOutputs.map { "[\($0.name)]: \($0.outputText)" }.joined(separator: "\n\n")
+                    messages.append(["role": "user", "content": "Wyniki narzędzi:\n\(summary)"])
+                } else {
+                    for out in turn.toolOutputs {
+                        messages.append([
+                            "role": "tool",
+                            "tool_call_id": out.callID,
+                            "content": out.outputText
+                        ])
+                    }
+                }
+            } else if !turn.toolCalls.isEmpty {
+                if flattenToolsAsText {
+                    let callsDesc = turn.toolCalls.map { "\($0.name)(\($0.argumentsJSON))" }.joined(separator: ", ")
+                    messages.append(["role": "assistant", "content": "\(turn.text)\nWywołane narzędzia: \(callsDesc)"])
+                } else {
+                    let serializedCalls = turn.toolCalls.map { call -> [String: Any] in
+                        [
+                            "id": call.id,
+                            "type": "function",
+                            "function": [
+                                "name": call.name,
+                                "arguments": call.argumentsJSON
+                            ]
+                        ]
+                    }
+                    messages.append([
+                        "role": "assistant",
+                        "content": turn.text.isEmpty ? NSNull() : turn.text,
+                        "tool_calls": serializedCalls
+                    ])
+                }
+            } else {
+                messages.append([
+                    "role": turn.role == .user ? "user" : "assistant",
+                    "content": turn.text
+                ])
+            }
+        }
+        return messages
+    }
+
+    private func parseOpenAIStep(json: [String: Any], allowPromptJSONFallback: Bool) -> LLMStepResponse {
         let choices = json["choices"] as? [[String: Any]] ?? []
         let message = choices.first?["message"] as? [String: Any] ?? [:]
         let text = message["content"] as? String ?? ""
@@ -404,10 +487,63 @@ actor LLMClient {
             return LLMToolCall(id: id, name: name, argumentsJSON: args)
         }
 
+        if calls.isEmpty && allowPromptJSONFallback,
+           let parsedFallback = parseStructuredPromptToolCalls(from: text) {
+            return parsedFallback
+        }
+
         return LLMStepResponse(assistantText: text, toolCalls: calls)
     }
 
+    private func isUnsupportedToolsError(statusCode: Int, body: String) -> Bool {
+        guard statusCode == 400 || statusCode == 404 || statusCode == 422 || statusCode == 501 else {
+            return false
+        }
+        let lower = body.lowercased()
+        return lower.contains("tool") || lower.contains("function") || lower.contains("unsupported") || lower.contains("not support")
+    }
+
+    private func structuredToolPromptAppendix() -> String {
+        let names = Self.toolDefinitions.map(\.name).joined(separator: ", ")
+        return """
+        Jeśli ten endpoint nie wspiera natywnych function calls, odpowiedz WYŁĄCZNIE obiektem JSON:
+        - Aby wywołać narzędzie (\(names)): {"tool_calls":[{"name":"nazwa_narzedzia","arguments":{...}}]}
+        - Aby zakończyć odpowiedź: {"final_answer":"Twoja odpowiedź po polsku"}
+        """
+    }
+
+    private func parseStructuredPromptToolCalls(from rawText: String) -> LLMStepResponse? {
+        let cleaned = stripCodeFences(rawText)
+        guard cleaned.hasPrefix("{"),
+              let data = cleaned.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        if let rawCalls = obj["tool_calls"] as? [[String: Any]], !rawCalls.isEmpty {
+            let calls = rawCalls.compactMap { entry -> LLMToolCall? in
+                guard let name = entry["name"] as? String else { return nil }
+                let argsObj = entry["arguments"] as? [String: Any] ?? [:]
+                let argsData = (try? JSONSerialization.data(withJSONObject: argsObj)) ?? Data("{}".utf8)
+                return LLMToolCall(
+                    id: UUID().uuidString,
+                    name: name,
+                    argumentsJSON: String(decoding: argsData, as: UTF8.self)
+                )
+            }
+            if !calls.isEmpty {
+                return LLMStepResponse(assistantText: "", toolCalls: calls)
+            }
+        }
+
+        if let answer = obj["final_answer"] as? String {
+            return LLMStepResponse(assistantText: answer, toolCalls: [])
+        }
+        return nil
+    }
+
     private func callAnthropic(
+        baseURL: String,
         model: String,
         apiKey: String,
         systemPrompt: String,
@@ -467,7 +603,7 @@ actor LLMClient {
             "tools": tools
         ]
 
-        let url = URL(string: "https://api.anthropic.com/v1/messages")!
+        let url = URL(string: "\(baseURL)/messages")!
         let json = try await postJSON(
             url: url,
             headers: ["x-api-key": apiKey, "anthropic-version": "2023-06-01"],
@@ -499,6 +635,13 @@ actor LLMClient {
     }
 
     // MARK: - HTTP Helpers
+
+    private func normalizedBaseURL(_ raw: String?, for provider: AIProvider) -> String {
+        let trimmed = (raw ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return trimmed.isEmpty ? provider.defaultBaseURL : trimmed
+    }
 
     private func postJSON(
         url: URL,

@@ -1,8 +1,17 @@
 import SwiftUI
 
 struct CloudRunnerView: View {
+    enum PinnedCloudTab: String, CaseIterable, Identifiable {
+        case codespaces = "Codespaces"
+        case geminiWeb = "Gemini Web"
+        case chatGPTWeb = "ChatGPT Web"
+
+        var id: String { rawValue }
+    }
+
     @Bindable var workspace: WorkspaceManager
 
+    @State private var activePinnedTab: PinnedCloudTab = .codespaces
     @State private var browserURL: URL = URL(string: "https://github.com/codespaces")!
     @State private var reloadToken: Int = 1
     @State private var workflows: [WorkflowDispatchInfo] = []
@@ -13,19 +22,43 @@ struct CloudRunnerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
+                    activePinnedTab = .codespaces
                     openCodespacesForActiveRepo()
                 } label: {
-                    Label("Otwórz GitHub Codespaces", systemImage: "cloud.bolt.fill")
+                    Label("GitHub Codespaces", systemImage: "cloud.bolt.fill")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(activePinnedTab == .codespaces ? Color.accentColor : Color.secondary.opacity(0.35))
+                .controlSize(.small)
+
+                Button {
+                    activePinnedTab = .geminiWeb
+                    browserURL = URL(string: "https://gemini.google.com")!
+                    reloadToken &+= 1
+                } label: {
+                    Label("Gemini Web (4/Neon)", systemImage: "sparkles")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(activePinnedTab == .geminiWeb ? Color.accentColor : Color.secondary.opacity(0.35))
+                .controlSize(.small)
+
+                Button {
+                    activePinnedTab = .chatGPTWeb
+                    browserURL = URL(string: "https://chatgpt.com")!
+                    reloadToken &+= 1
+                } label: {
+                    Label("ChatGPT Web", systemImage: "bubble.left.and.bubble.right")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(activePinnedTab == .chatGPTWeb ? Color.accentColor : Color.secondary.opacity(0.35))
                 .controlSize(.small)
 
                 Button {
                     Task { await refreshActions() }
                 } label: {
-                    Label("Odśwież GitHub Actions", systemImage: "play.circle")
+                    Label("Actions", systemImage: "play.circle")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

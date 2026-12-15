@@ -26,34 +26,94 @@ enum MemoryGuard {
     }
 }
 
+enum AIAPIFormat: String, Codable, Sendable {
+    case gemini
+    case openAICompatible
+    case anthropic
+}
+
 enum AIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
     case gemini = "gemini"
     case openai = "openai"
     case anthropic = "anthropic"
+    case nvidiaNIM = "nvidia_nim"
+    case openRouterFree = "openrouter_free"
+    case groq = "groq"
+    case mistral = "mistral"
+    case customOpenAI = "custom_openai"
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .gemini: return "Google Gemini"
-        case .openai: return "OpenAI"
+        case .gemini: return "Google Gemini (AI Studio / Gemini 4 / Neon)"
+        case .openai: return "OpenAI (ChatGPT Neon / Codex)"
         case .anthropic: return "Anthropic Claude"
+        case .nvidiaNIM: return "NVIDIA NIM"
+        case .openRouterFree: return "OpenRouter Free"
+        case .groq: return "Groq"
+        case .mistral: return "Mistral"
+        case .customOpenAI: return "Custom OpenAI-Compatible"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .gemini: return "Gemini 4/Neon"
+        case .openai: return "OpenAI Neon"
+        case .anthropic: return "Anthropic"
+        case .nvidiaNIM: return "NVIDIA NIM"
+        case .openRouterFree: return "OpenRouter"
+        case .groq: return "Groq"
+        case .mistral: return "Mistral"
+        case .customOpenAI: return "Custom AI"
+        }
+    }
+
+    var apiFormat: AIAPIFormat {
+        switch self {
+        case .gemini: return .gemini
+        case .anthropic: return .anthropic
+        case .openai, .nvidiaNIM, .openRouterFree, .groq, .mistral, .customOpenAI:
+            return .openAICompatible
+        }
+    }
+
+    var defaultBaseURL: String {
+        switch self {
+        case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
+        case .openai: return "https://api.openai.com/v1"
+        case .anthropic: return "https://api.anthropic.com/v1"
+        case .nvidiaNIM: return "https://integrate.api.nvidia.com/v1"
+        case .openRouterFree: return "https://openrouter.ai/api/v1"
+        case .groq: return "https://api.groq.com/openai/v1"
+        case .mistral: return "https://api.mistral.ai/v1"
+        case .customOpenAI: return "https://api.openai.com/v1"
         }
     }
 
     var defaultModel: String {
-        switch self {
-        case .gemini: return "gemini-2.5-flash"
-        case .openai: return "gpt-4.1"
-        case .anthropic: return "claude-sonnet-4-20250514"
-        }
+        suggestedModels.first ?? "gpt-4.1"
     }
 
     var suggestedModels: [String] {
         switch self {
-        case .gemini: return ["gemini-2.5-flash", "gemini-2.5-pro"]
-        case .openai: return ["gpt-4.1", "gpt-4.1-mini", "o4-mini"]
-        case .anthropic: return ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest"]
+        case .gemini:
+            return ["gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-pro", "gemini-3.1-pro", "gemini-2.5-flash"]
+        case .openai:
+            return ["neon", "chatgpt-neon", "gpt-5-codex", "o4-mini"]
+        case .anthropic:
+            return ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest"]
+        case .nvidiaNIM:
+            return ["deepseek-ai/deepseek-v4-pro", "deepseek-ai/deepseek-v4-flash", "qwen/qwen3-235b-a22b", "nvidia/llama-3.3-nemotron-super-49b-v1.5"]
+        case .openRouterFree:
+            return ["openrouter/free", "deepseek/deepseek-v4-flash:free", "qwen/qwen3-coder:free", "nvidia/nemotron-3-nano-30b-a3b:free"]
+        case .groq:
+            return ["qwen/qwen3-8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+        case .mistral:
+            return ["devstral-latest", "codestral-latest", "mistral-large-latest"]
+        case .customOpenAI:
+            return ["custom-model"]
         }
     }
 
@@ -62,8 +122,43 @@ enum AIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         case .gemini: return "t3pad.key.gemini"
         case .openai: return "t3pad.key.openai"
         case .anthropic: return "t3pad.key.anthropic"
+        case .nvidiaNIM: return "t3pad.key.nvidia_nim"
+        case .openRouterFree: return "t3pad.key.openrouter"
+        case .groq: return "t3pad.key.groq"
+        case .mistral: return "t3pad.key.mistral"
+        case .customOpenAI: return "t3pad.key.custom_openai"
         }
     }
+
+    var extraHeaders: [String: String] {
+        switch self {
+        case .openRouterFree:
+            return [
+                "HTTP-Referer": "https://github.com/DyskHITACHI/T3Pad",
+                "X-Title": "T3Pad"
+            ]
+        default:
+            return [:]
+        }
+    }
+
+    var keyPlaceholder: String {
+        switch self {
+        case .gemini: return "AIza..."
+        case .openai: return "sk-..."
+        case .anthropic: return "sk-ant-..."
+        case .nvidiaNIM: return "nvapi-..."
+        case .openRouterFree: return "sk-or-v1-..."
+        case .groq: return "gsk_..."
+        case .mistral: return "Klucz Mistral API"
+        case .customOpenAI: return "Bearer API Key"
+        }
+    }
+
+    /// Kolejność rotacji failover przy błędach HTTP 429 / 503.
+    static let failoverPriority: [AIProvider] = [
+        .gemini, .openai, .nvidiaNIM, .openRouterFree, .groq, .mistral, .anthropic, .customOpenAI
+    ]
 }
 
 enum WorkspaceTab: String, CaseIterable, Identifiable, Sendable {
