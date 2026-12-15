@@ -232,7 +232,7 @@ struct T3ModelPickerPopover: View {
         Button {
             agent.selectedModel = model.id
             if model.driverKind == "codex" {
-                agent.selectedProvider = .openAI
+                agent.selectedProvider = .openai
             } else if model.driverKind == "claudeAgent" {
                 agent.selectedProvider = .anthropic
             } else {

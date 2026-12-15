@@ -1,5 +1,8 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Poprawka enum AIProvider w T3ModelPickerPopover (Swift 6)
+- Poprawiono literówkę `.openAI` -> `.openai` w `T3ModelPickerPopover.swift` przy wyborze modeli Codex oraz dodano regułę wykrywania w `Tests/simulation_suite.py`.
+
 ## [2026-12-15] v2.0 Zero-Reauth Mostek PC, Pełny Selektor Modeli, Dashboard Usage i Ciemny Motyw
 - Dodano serwer mostka **`bridge/t3pad_bridge.py`** (+ `bridge/start_bridge.ps1`) oraz klienta Swift (`T3HostBridgeClient`, `T3BridgeSyncService`) do bezpiecznego parowania 6-cyfrowym kodem PIN po LAN/Tailscale — aktywne sesje kont na PC (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`) działają od razu w T3Pad bez ponownego logowania ani 2FA.
 - Dodano **1-kliknięciowy przełącznik kont** (`AN` / `A2` / `A3` / `CO` / `C2` / `Claude`) w pasku kompozytora do natychmiastowej zmiany konta w trakcie wątku po przekroczeniu limitów.

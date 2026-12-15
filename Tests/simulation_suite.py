@@ -390,6 +390,7 @@ class T3PadSimulationTests(unittest.TestCase):
             (r"com\.apple\.developer\.background-tasks\.continued-processing\.gpu", "Restricted GPU entitlement breaks SideStore"),
             (r"\.foregroundStyle\(\s*\.accent\s*\)", "Invalid SwiftUI ShapeStyle .accent (use Color.accentColor)"),
             (r"\block\.(lock|unlock)\(\)", "Raw NSLock lock/unlock disallowed in Swift 6 async; use lock.withLock"),
+            (r"selectedProvider\s*=\s*\.openAI\b", "AIProvider enum case is .openai (lowercase)"),
         ]
 
         for sf in swift_files:
