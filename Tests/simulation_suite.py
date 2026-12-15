@@ -563,6 +563,15 @@ class T3PadSimulationTests(unittest.TestCase):
         self.assertIn("WorkspaceLayoutMode", root_view)
         self.assertIn("nextMode", root_view)
 
+        llm_client = (T3PAD_DIR / "Services" / "AI" / "LLMClient.swift").read_text("utf-8")
+        self.assertIn("https://chatgpt.com/backend-api/codex/responses", llm_client)
+        self.assertIn("cloudcode-pa.googleapis.com", llm_client)
+        self.assertIn("v1internal:generateContent", llm_client)
+
+        md_view = (T3PAD_DIR / "Views" / "MarkdownBubbleView.swift").read_text("utf-8")
+        self.assertIn("UIPasteboard.general.string", md_view)
+        self.assertIn("inlineOnlyPreservingWhitespace", md_view)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

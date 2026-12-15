@@ -42,6 +42,9 @@ actor OAuthSessionService {
                 if merged.clientSecret.isEmpty {
                     merged.clientSecret = existing.clientSecret
                 }
+                if (merged.projectId ?? "").isEmpty {
+                    merged.projectId = existing.projectId
+                }
                 await persistCredential(merged)
             } else {
                 await persistCredential(incoming)
@@ -88,10 +91,55 @@ actor OAuthSessionService {
         if needsRefresh && !cred.refreshToken.isEmpty {
             if let refreshed = await refreshAccessToken(for: cred) {
                 cred = refreshed
+                if cred.driverKind == "antigravity" && (cred.projectId ?? "").isEmpty {
+                    cred.projectId = await resolveAntigravityProjectID(accessToken: cred.accessToken)
+                }
+                await persistCredential(cred)
+            }
+        }
+        if cred.driverKind == "codex" && cred.accountId.isEmpty && !cred.accessToken.isEmpty {
+            if let extracted = extractChatGPTAccountID(fromJWT: cred.accessToken) {
+                cred.accountId = extracted
                 await persistCredential(cred)
             }
         }
         return cred.accessToken.isEmpty ? nil : cred
+    }
+
+    private func resolveAntigravityProjectID(accessToken: String) async -> String {
+        for base in ["https://cloudcode-pa.googleapis.com", "https://daily-cloudcode-pa.googleapis.com"] {
+            guard let url = URL(string: "\(base)/v1internal:loadCodeAssist") else { continue }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("antigravity/1.15.8 darwin/arm64", forHTTPHeaderField: "User-Agent")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: [
+                "metadata": ["ideType": "ANTIGRAVITY", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI"]
+            ])
+            if let (data, resp) = try? await session.data(for: req),
+               let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let proj = obj["cloudaicompanionProject"] as? String, !proj.isEmpty {
+                return proj
+            }
+        }
+        return "aicode-consumers"
+    }
+
+    private func extractChatGPTAccountID(fromJWT jwt: String) -> String? {
+        let parts = jwt.split(separator: ".")
+        guard parts.count >= 2 else { return nil }
+        var base64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let rem = base64.count % 4
+        if rem > 0 { base64 += String(repeating: "=", count: 4 - rem) }
+        guard let data = Data(base64Encoded: base64),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let auth = claims["https://api.openai.com/auth"] as? [String: Any],
+           let acc = auth["chatgpt_account_id"] as? String, !acc.isEmpty {
+            return acc
+        }
+        return claims["chatgpt_account_id"] as? String
     }
 
     func firstFallbackCredential(matchingDriver driverKind: String? = nil, excluding excludedInstanceIDs: Set<String>) async -> OAuthTokenCredential? {

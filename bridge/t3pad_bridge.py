@@ -12,6 +12,7 @@ Exposes authenticated LAN / Tailscale HTTP endpoints so T3Pad on iPadOS can:
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import hmac
 import http.server
@@ -135,6 +136,91 @@ def build_model_roster(userdata_dir: Path) -> list[dict[str, Any]]:
     return roster
 
 
+def _extract_jwt_account_id(jwt_token: str) -> str:
+    try:
+        parts = jwt_token.split(".")
+        if len(parts) < 2:
+            return ""
+        pad = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(pad).decode("utf-8", errors="ignore"))
+        auth_obj = claims.get("https://api.openai.com/auth") or {}
+        if isinstance(auth_obj, dict) and auth_obj.get("chatgpt_account_id"):
+            return str(auth_obj["chatgpt_account_id"])
+        return str(claims.get("chatgpt_account_id") or "")
+    except Exception:
+        return ""
+
+
+_AG_CLIENT_CACHE: tuple[str, str] | None = None
+
+
+def _discover_ag_oauth_client(sample_refresh_token: str = "") -> tuple[str, str]:
+    global _AG_CLIENT_CACHE
+    if _AG_CLIENT_CACHE is not None:
+        return _AG_CLIENT_CACHE
+
+    fallback_cid = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+    agy_path = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "agy" / "bin" / "agy.exe"
+    if not agy_path.exists():
+        return fallback_cid, ""
+
+    try:
+        import re
+        raw = agy_path.read_bytes()
+        cids = sorted(set(c.decode("ascii", errors="ignore") for c in re.findall(rb"[0-9]{9,13}-[a-z0-9]{20,40}\.apps\.googleusercontent\.com", raw)))
+        secs = sorted(set(s.decode("ascii", errors="ignore") for s in re.findall(rb"GOCSPX-[A-Za-z0-9_-]{28}", raw)))
+        if fallback_cid in cids:
+            cids = [fallback_cid] + [c for c in cids if c != fallback_cid]
+        if sample_refresh_token:
+            for cid in cids:
+                for sec in secs:
+                    body = urllib.parse.urlencode({
+                        "client_id": cid,
+                        "client_secret": sec,
+                        "refresh_token": sample_refresh_token,
+                        "grant_type": "refresh_token",
+                    }).encode("utf-8")
+                    try:
+                        with urllib.request.urlopen(urllib.request.Request("https://oauth2.googleapis.com/token", data=body, method="POST"), timeout=6) as r:
+                            res = json.loads(r.read().decode("utf-8"))
+                            if res.get("access_token"):
+                                _AG_CLIENT_CACHE = (cid, sec)
+                                return _AG_CLIENT_CACHE
+                    except Exception:
+                        pass
+        if cids and secs:
+            _AG_CLIENT_CACHE = (cids[0], secs[0])
+            return _AG_CLIENT_CACHE
+    except Exception:
+        pass
+    return fallback_cid, ""
+
+
+def _resolve_ag_project_id(access_token: str) -> str:
+    if not access_token:
+        return "aicode-consumers"
+    for base in ("https://cloudcode-pa.googleapis.com", "https://daily-cloudcode-pa.googleapis.com"):
+        try:
+            req = urllib.request.Request(
+                f"{base}/v1internal:loadCodeAssist",
+                data=json.dumps({"metadata": {"ideType": "ANTIGRAVITY", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI"}}).encode("utf-8"),
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "antigravity/1.15.8 darwin/arm64",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=6) as r:
+                data = json.loads(r.read().decode("utf-8"))
+                proj = data.get("cloudaicompanionProject")
+                if proj:
+                    return str(proj)
+        except Exception:
+            pass
+    return "aicode-consumers"
+
+
 def build_oauth_sessions(userdata_dir: Path) -> list[dict[str, Any]]:
     sessions: list[dict[str, Any]] = []
     home_dir = Path.home()
@@ -153,30 +239,47 @@ def build_oauth_sessions(userdata_dir: Path) -> list[dict[str, Any]]:
         ("A2", "antigravity_2"),
         ("A3", "antigravity_3"),
     ]
+    sample_refresh = ""
+    parsed_ag: list[tuple[str, str, dict[str, Any], dict[str, Any]]] = []
     for idx, p in enumerate(ag_files[:3]):
         badge, inst_id = ag_instances[idx]
         raw = read_json_safe(p, {})
         tok = raw.get("token", {}) if isinstance(raw, dict) else {}
         if isinstance(tok, dict) and (tok.get("access_token") or tok.get("refresh_token")):
-            sessions.append({
-                "providerInstanceId": inst_id,
-                "accountBadge": badge,
-                "driverKind": "antigravity",
-                "email": raw.get("id_token_email") or "",
-                "accessToken": tok.get("access_token") or "",
-                "refreshToken": tok.get("refresh_token") or "",
-                "expiresAt": str(tok.get("expiry") or ""),
-                "accountId": "",
-                "tokenEndpoint": "https://oauth2.googleapis.com/token",
-                "clientId": str(tok.get("client_id") or ""),
-                "clientSecret": str(tok.get("client_secret") or ""),
-            })
+            if not sample_refresh and tok.get("refresh_token"):
+                sample_refresh = str(tok.get("refresh_token"))
+            parsed_ag.append((badge, inst_id, raw, tok))
+
+    ag_cid, ag_sec = _discover_ag_oauth_client(sample_refresh) if parsed_ag else ("", "")
+    for badge, inst_id, raw, tok in parsed_ag:
+        access_tok = str(tok.get("access_token") or "")
+        refresh_tok = str(tok.get("refresh_token") or "")
+        proj_id = _resolve_ag_project_id(access_tok) if access_tok else "aicode-consumers"
+        sessions.append({
+            "providerInstanceId": inst_id,
+            "accountBadge": badge,
+            "driverKind": "antigravity",
+            "email": raw.get("id_token_email") or "",
+            "accessToken": access_tok,
+            "refreshToken": refresh_tok,
+            "expiresAt": str(tok.get("expiry") or ""),
+            "accountId": "",
+            "projectId": proj_id,
+            "tokenEndpoint": "https://oauth2.googleapis.com/token",
+            "clientId": str(tok.get("client_id") or ag_cid),
+            "clientSecret": str(tok.get("client_secret") or ag_sec),
+        })
 
     # 2. Codex OAuth (~/.codex/auth.json) -> CO / C2
     codex_auth = read_json_safe(home_dir / ".codex" / "auth.json", {})
     if isinstance(codex_auth, dict):
         toks = codex_auth.get("tokens") or {}
         if isinstance(toks, dict) and (toks.get("access_token") or toks.get("refresh_token")):
+            acc_id = str(toks.get("account_id") or "")
+            if not acc_id and toks.get("id_token"):
+                acc_id = _extract_jwt_account_id(str(toks["id_token"]))
+            if not acc_id and toks.get("access_token"):
+                acc_id = _extract_jwt_account_id(str(toks["access_token"]))
             for badge, inst_id in [("CO", "codex"), ("C2", "codex_2")]:
                 sessions.append({
                     "providerInstanceId": inst_id,
@@ -186,7 +289,8 @@ def build_oauth_sessions(userdata_dir: Path) -> list[dict[str, Any]]:
                     "accessToken": toks.get("access_token") or "",
                     "refreshToken": toks.get("refresh_token") or "",
                     "expiresAt": "",
-                    "accountId": toks.get("account_id") or "",
+                    "accountId": acc_id,
+                    "projectId": "",
                     "tokenEndpoint": "https://auth.openai.com/oauth/token",
                     "clientId": "app_EMoamEEZ73f0CkXaXp7hrann",
                     "clientSecret": "",
@@ -206,6 +310,7 @@ def build_oauth_sessions(userdata_dir: Path) -> list[dict[str, Any]]:
                 "refreshToken": co.get("refreshToken") or "",
                 "expiresAt": str(co.get("expiresAt") or ""),
                 "accountId": "",
+                "projectId": "",
                 "tokenEndpoint": "https://console.anthropic.com/v1/oauth/token",
                 "clientId": "",
                 "clientSecret": "",

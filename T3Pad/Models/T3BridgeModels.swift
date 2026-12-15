@@ -174,6 +174,7 @@ struct OAuthTokenCredential: Identifiable, Codable, Hashable, Sendable {
     var refreshToken: String
     var expiresAt: String
     var accountId: String
+    var projectId: String?
     var tokenEndpoint: String
     var clientId: String
     var clientSecret: String
