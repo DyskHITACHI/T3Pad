@@ -4,6 +4,7 @@ struct RootSplitView: View {
     @Bindable var workspace: WorkspaceManager
     @Bindable var modelCatalog: ModelCatalogService
     @Bindable var agent: AgentOrchestrator
+    @Bindable var bridge: T3BridgeSyncService
     @Bindable var localServer: LocalHTTPServer
     @Bindable var mediaComposer: MediaComposerService
     @Bindable var downloadManager: BackgroundDownloadManager
@@ -14,17 +15,19 @@ struct RootSplitView: View {
     @State private var showInspector: Bool = true
     @State private var showSettings: Bool = false
     @State private var showGitHubSync: Bool = false
+    @State private var showGitDiffDrawer: Bool = false
     @State private var previewReloadToken: Int = 1
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             WorkspaceSidebarView(
                 workspace: workspace,
+                bridge: bridge,
                 selectedTab: $selectedTab,
                 showGitHubSync: $showGitHubSync,
                 showSettings: $showSettings
             )
-            .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 340)
+            .navigationSplitViewColumnWidth(min: 250, ideal: 295, max: 355)
         } detail: {
             HStack(spacing: 0) {
                 mainWorkspacePane
@@ -52,10 +55,16 @@ struct RootSplitView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 640)
+                    .frame(maxWidth: 720)
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showGitDiffDrawer = true
+                    } label: {
+                        Label("Git Diff", systemImage: "doc.text.magnifyingglass")
+                    }
+
                     Button {
                         showGitHubSync = true
                     } label: {
@@ -73,17 +82,22 @@ struct RootSplitView: View {
                     Button {
                         showSettings = true
                     } label: {
-                        Label("Ustawienia", systemImage: "gearshape")
+                        Label("Ustawienia", systemImage: bridge.isConnected ? "link.circle.fill" : "gearshape")
                     }
                 }
             }
         }
+        .background(T3Theme.background)
+        .preferredColorScheme(.dark)
         .navigationSplitViewStyle(.balanced)
         .sheet(isPresented: $showGitHubSync) {
             GitHubSyncSheet(workspace: workspace)
         }
+        .sheet(isPresented: $showGitDiffDrawer) {
+            GitDiffDrawerView(workspace: workspace, bridge: bridge)
+        }
         .fullScreenCover(isPresented: $showSettings) {
-            SettingsSheet(agent: agent, modelCatalog: modelCatalog)
+            SettingsSheet(agent: agent, modelCatalog: modelCatalog, bridge: bridge)
         }
         .onChange(of: workspace.workspaceRevision) { _, _ in
             previewReloadToken &+= 1
@@ -94,9 +108,11 @@ struct RootSplitView: View {
     private var mainWorkspacePane: some View {
         switch selectedTab {
         case .codeAndAI:
-            CodeAndAgentView(workspace: workspace, modelCatalog: modelCatalog, agent: agent)
+            CodeAndAgentView(workspace: workspace, modelCatalog: modelCatalog, agent: agent, bridge: bridge)
         case .diff:
             DiffReviewView(workspace: workspace, onOpenGitHubPush: { showGitHubSync = true })
+        case .usage:
+            UsageDashboardView(bridge: bridge)
         case .livePreview:
             LivePreviewView(
                 workspace: workspace,

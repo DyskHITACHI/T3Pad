@@ -454,6 +454,85 @@ class T3PadSimulationTests(unittest.TestCase):
                         i += 1
             self.assertEqual(opens, closes, f"Unbalanced braces in {sf.name}: {opens} != {closes}")
 
+    def test_07_pc_bridge_zero_reauth_and_usage(self):
+        import datetime
+        import sys
+        import threading
+        import urllib.request
+        sys.path.insert(0, str(REPO_ROOT / "bridge"))
+        import t3pad_bridge as bridge
+
+        ud = self.tmp / "t3_userdata"
+        ud.mkdir(parents=True, exist_ok=True)
+        (ud / "usage-summary-cache-v1.json").write_text(
+            json.dumps({
+                "entries": [{
+                    "summary": {
+                        "buckets": [{
+                            "day": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+                            "provider": "antigravity",
+                            "model": "gemini-4-hydrogen",
+                            "costUsd": 12.5,
+                            "cacheSavingsUsd": 4.2,
+                            "sessions": 3,
+                            "totals": {"uncachedInputTokens": 1000, "cachedInputTokens": 4000, "outputTokens": 500},
+                            "categoryCostUsd": {"input": 5.0, "cacheRead": 2.5, "output": 5.0},
+                        }]
+                    }
+                }]
+            }),
+            encoding="utf-8",
+        )
+
+        auth = bridge.load_or_create_auth(ud, fixed_pin="123456")
+        self.assertEqual(auth["pin"], "123456")
+
+        roster_ids = {m["id"] for m in bridge.build_model_roster(ud)}
+        for expected_model in ("gemini-4-hydrogen", "gemini-4-neon", "gpt-6-luna", "claude-opus-5-5"):
+            self.assertIn(expected_model, roster_ids)
+
+        badges = [a["badge"] for a in bridge.build_accounts(ud)]
+        self.assertEqual(badges, ["AN", "A2", "A3", "CO", "C2", "Claude"])
+
+        # Traversal protection check
+        proj_root = self.tmp / "sample_pc_proj"
+        proj_root.mkdir(exist_ok=True)
+        with self.assertRaises(PermissionError):
+            bridge.safe_resolve_path(proj_root, "../../outside.txt")
+
+        # Ephemeral HTTP test for /api/pair, /api/bootstrap, /api/usage
+        server = bridge.BridgeHTTPServer(("127.0.0.1", 0), bridge.make_handler(ud, auth))
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            pair_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/pair",
+                data=json.dumps({"pin": "123456"}).encode("utf-8"),
+                method="POST",
+            )
+            pair_res = json.loads(urllib.request.urlopen(pair_req).read().decode("utf-8"))
+            tok = pair_res["token"]
+            self.assertTrue(tok)
+
+            boot_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/bootstrap",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            boot_res = json.loads(urllib.request.urlopen(boot_req).read().decode("utf-8"))
+            self.assertEqual([a["badge"] for a in boot_res["accounts"]], ["AN", "A2", "A3", "CO", "C2", "Claude"])
+
+            usage_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/usage?days=7",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            usage_res = json.loads(urllib.request.urlopen(usage_req).read().decode("utf-8"))
+            self.assertEqual(usage_res["headlineTotalTokens"], 5500)
+            self.assertAlmostEqual(usage_res["headlineCostUsd"], 12.5, places=4)
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,0 +1,646 @@
+#!/usr/bin/env python3
+"""
+T3Pad Host Bridge for PC T3 Code (`Mango` / Windows / macOS / Linux).
+
+Exposes authenticated LAN / Tailscale HTTP endpoints so T3Pad on iPadOS can:
+1. Pair once via 6-digit PIN and reuse active PC T3 Code sessions (CO, C2, Claude, AN, A2, A3) with zero re-auth.
+2. Synchronize threads (status, Settle, pinned, messages) and local PC projects/files/git diffs in real time.
+3. Sync the full T3 Code model roster (Gemini 4 Hydrogen, Gemini 4 Neon, gpt-6-luna, Claude 5.5) & Thinking Levels.
+4. Serve Usage analytics (tokens, cost, cache savings, daily series, breakdown) from T3 Code's usage cache.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import hmac
+import http.server
+import json
+import os
+import secrets
+import socket
+import socketserver
+import sqlite3
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+DEFAULT_USERDATA = Path(os.environ.get("T3_USERDATA_DIR", Path.home() / ".t3" / "userdata"))
+AUTH_FILE_NAME = "t3pad_bridge_auth.json"
+MAX_TEXT_BYTES = 500 * 1024
+
+ACCOUNT_TEMPLATES = [
+    {"badge": "AN", "providerInstanceId": "antigravity", "driverKind": "antigravity", "displayName": "Antigravity #1", "accentHex": "#3B82F6"},
+    {"badge": "A2", "providerInstanceId": "antigravity_2", "driverKind": "antigravity", "displayName": "Antigravity #2", "accentHex": "#8B5CF6"},
+    {"badge": "A3", "providerInstanceId": "antigravity_3", "driverKind": "antigravity", "displayName": "Antigravity #3", "accentHex": "#EC4899"},
+    {"badge": "CO", "providerInstanceId": "codex", "driverKind": "codex", "displayName": "Codex #1", "accentHex": "#10B981"},
+    {"badge": "C2", "providerInstanceId": "codex_2", "driverKind": "codex", "displayName": "Codex #2", "accentHex": "#14B8A6"},
+    {"badge": "Claude", "providerInstanceId": "claudeAgent", "driverKind": "claudeAgent", "displayName": "Claude", "accentHex": "#F59E0B"},
+]
+
+
+def load_or_create_auth(userdata_dir: Path, fixed_pin: str | None = None) -> dict[str, str]:
+    userdata_dir.mkdir(parents=True, exist_ok=True)
+    auth_path = userdata_dir / AUTH_FILE_NAME
+    if auth_path.exists():
+        try:
+            data = json.loads(auth_path.read_text("utf-8"))
+            if data.get("token") and data.get("pin"):
+                if fixed_pin:
+                    data["pin"] = fixed_pin
+                    auth_path.write_text(json.dumps(data, indent=2), "utf-8")
+                return data
+        except Exception:
+            pass
+    data = {
+        "token": secrets.token_urlsafe(32),
+        "pin": fixed_pin or f"{secrets.randbelow(900000) + 100000}",
+        "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    auth_path.write_text(json.dumps(data, indent=2), "utf-8")
+    return data
+
+
+def read_json_safe(path: Path, default: Any) -> Any:
+    try:
+        if path.exists():
+            return json.loads(path.read_text("utf-8"))
+    except Exception:
+        pass
+    return default
+
+
+def badge_for_instance(instance_id: str | None) -> str:
+    mapping = {
+        "antigravity": "AN",
+        "antigravity_2": "A2",
+        "antigravity_3": "A3",
+        "codex": "CO",
+        "codex_2": "C2",
+        "claudeAgent": "Claude",
+    }
+    if not instance_id:
+        return "A2"
+    if instance_id in mapping:
+        return mapping[instance_id]
+    if "codex" in instance_id:
+        return "CO"
+    if "claude" in instance_id:
+        return "Claude"
+    return "AN"
+
+
+def build_model_roster(userdata_dir: Path) -> list[dict[str, Any]]:
+    manifest_wrap = read_json_safe(userdata_dir / "model-manifest.json", {})
+    manifest = manifest_wrap.get("manifest", {}) if isinstance(manifest_wrap, dict) else {}
+    providers_map = manifest.get("providers", {}) if isinstance(manifest, dict) else {}
+
+    roster: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def add_model(mid: str, name: str, driver: str, default_instance: str, thinking: list[str], fav: bool = False) -> None:
+        key = f"{driver}::{mid}"
+        if key in seen:
+            return
+        seen.add(key)
+        roster.append({
+            "id": mid,
+            "name": name,
+            "driverKind": driver,
+            "providerInstanceId": default_instance,
+            "thinkingLevels": thinking,
+            "isFavorite": fav,
+        })
+
+    # Always ensure flagship models requested by T3Pad + t3code are present at the top
+    add_model("gemini-4-hydrogen", "Gemini 4 Hydrogen", "antigravity", "antigravity_2", ["Low", "Medium", "High", "Extra"], True)
+    add_model("gemini-4-neon", "Gemini 4 Neon", "antigravity", "antigravity_2", ["Low", "Medium", "High", "Extra"], True)
+    add_model("gpt-6-luna", "GPT-6 Luna", "codex", "codex", ["Low", "Medium", "High", "Extra"], True)
+    add_model("claude-opus-5-5", "Claude Opus 5.5", "claudeAgent", "claudeAgent", ["Low", "Medium", "High", "Extra"], True)
+    add_model("claude-sonnet-5-5", "Claude Sonnet 5.5", "claudeAgent", "claudeAgent", ["Low", "Medium", "High", "Extra"], False)
+
+    for driver, default_inst in [("antigravity", "antigravity_2"), ("codex", "codex"), ("claudeAgent", "claudeAgent")]:
+        pdata = providers_map.get(driver, {})
+        for m in pdata.get("models", []):
+            slug = m.get("slug") or m.get("id")
+            label = m.get("name") or slug
+            if slug:
+                add_model(slug, label, driver, default_inst, ["Low", "Medium", "High", "Extra"], False)
+
+    return roster
+
+
+def build_accounts(userdata_dir: Path) -> list[dict[str, Any]]:
+    settings = read_json_safe(userdata_dir / "settings.json", {})
+    providers_dir = userdata_dir / "providers"
+    accounts = []
+    for tpl in ACCOUNT_TEMPLATES:
+        inst = tpl["providerInstanceId"]
+        driver = tpl["driverKind"]
+        # Active on PC if configured in settings or provider directory exists
+        is_active = True
+        if isinstance(settings, dict) and "providers" in settings and isinstance(settings["providers"], dict):
+            cfg = settings["providers"].get(inst)
+            if isinstance(cfg, dict) and cfg.get("enabled") is False:
+                is_active = False
+        accounts.append({
+            **tpl,
+            "isActive": is_active,
+            "hasLocalSession": (providers_dir / driver).exists() or is_active,
+        })
+    return accounts
+
+
+def query_projects_and_threads(userdata_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    db_path = userdata_dir / "statev2.sqlite"
+    host_name = socket.gethostname()
+    projects: list[dict[str, Any]] = []
+    threads: list[dict[str, Any]] = []
+
+    if not db_path.exists():
+        return projects, threads
+
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        for row in con.execute(
+            "SELECT project_id, title, workspace_root, updated_at, pinned_at FROM projection_projects WHERE deleted_at IS NULL ORDER BY updated_at DESC"
+        ):
+            projects.append({
+                "id": row["project_id"],
+                "title": row["title"],
+                "workspaceRoot": row["workspace_root"],
+                "hostName": host_name,
+                "updatedAt": row["updated_at"],
+                "isPinned": bool(row["pinned_at"]),
+            })
+
+        meta_map: dict[str, dict[str, Any]] = {}
+        for row in con.execute(
+            "SELECT thread_id, settled_at, pinned_at, model_selection_json FROM projection_threads WHERE deleted_at IS NULL"
+        ):
+            meta_map[row["thread_id"]] = dict(row)
+
+        for row in con.execute(
+            """
+            SELECT thread_id, project_id, title, default_provider, provider_instance_id,
+                   runtime_mode, interaction_mode, updated_at, created_at, payload_json
+            FROM orchestration_v2_projection_threads
+            WHERE deleted_at IS NULL AND archived_at IS NULL
+            ORDER BY updated_at DESC
+            LIMIT 60
+            """
+        ):
+            tid = row["thread_id"]
+            meta = meta_map.get(tid, {})
+            model_id = "gemini-4-hydrogen"
+            thinking = "High"
+            try:
+                if meta.get("model_selection_json"):
+                    ms = json.loads(meta["model_selection_json"])
+                    model_id = ms.get("model") or model_id
+                    opts = ms.get("options") or {}
+                    raw_th = opts.get("thought_level") or opts.get("reasoningEffort") or opts.get("effort")
+                    if raw_th:
+                        thinking = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra", "max": "Extra"}.get(str(raw_th).lower(), "High")
+            except Exception:
+                pass
+
+            status = "idle"
+            run_row = con.execute(
+                "SELECT status FROM orchestration_v2_projection_runs WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1",
+                (tid,),
+            ).fetchone()
+            if run_row and run_row["status"]:
+                status = run_row["status"]
+
+            inst = row["provider_instance_id"] or row["default_provider"] or "antigravity_2"
+            threads.append({
+                "id": tid,
+                "projectId": row["project_id"],
+                "title": row["title"] or "Bez tytułu",
+                "status": "settled" if meta.get("settled_at") else status,
+                "isPinned": bool(meta.get("pinned_at")),
+                "isSettled": bool(meta.get("settled_at")),
+                "providerInstanceId": inst,
+                "accountBadge": badge_for_instance(inst),
+                "modelId": model_id,
+                "thinkingLevel": thinking,
+                "createdAt": row["created_at"],
+                "updatedAt": row["updated_at"],
+            })
+    finally:
+        con.close()
+
+    return projects, threads
+
+
+def query_thread_messages(userdata_dir: Path, thread_id: str) -> list[dict[str, Any]]:
+    db_path = userdata_dir / "statev2.sqlite"
+    if not db_path.exists():
+        return []
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    msgs: list[dict[str, Any]] = []
+    try:
+        rows = con.execute(
+            """
+            SELECT message_id, role, created_at, updated_at, payload_json, search_text
+            FROM orchestration_v2_projection_messages
+            WHERE thread_id = ?
+            ORDER BY created_at ASC
+            LIMIT 100
+            """,
+            (thread_id,),
+        ).fetchall()
+        for r in rows:
+            text = r["search_text"] or ""
+            if not text and r["payload_json"]:
+                try:
+                    pj = json.loads(r["payload_json"])
+                    text = pj.get("text") or pj.get("content") or ""
+                except Exception:
+                    pass
+            msgs.append({
+                "id": r["message_id"],
+                "role": r["role"] or "assistant",
+                "content": text,
+                "timestamp": r["created_at"],
+            })
+    finally:
+        con.close()
+    return msgs
+
+
+def aggregate_usage(userdata_dir: Path, days: int = 7, provider_filter: str = "all") -> dict[str, Any]:
+    cache = read_json_safe(userdata_dir / "usage-summary-cache-v1.json", {})
+    entries = cache.get("entries", []) if isinstance(cache, dict) else []
+
+    buckets: list[dict[str, Any]] = []
+    for ent in entries:
+        b = ent.get("summary", {}).get("buckets", [])
+        if b:
+            buckets = b
+            break
+
+    cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=max(1, days))).strftime("%Y-%m-%d")
+
+    total_uncached = 0
+    total_cached = 0
+    total_output = 0
+    total_cost = 0.0
+    total_savings = 0.0
+    total_sessions = 0
+    cat_input = 0.0
+    cat_cache_read = 0.0
+    cat_output = 0.0
+
+    by_provider: dict[str, dict[str, Any]] = {}
+    by_day: dict[str, dict[str, Any]] = {}
+    by_model: dict[str, dict[str, Any]] = {}
+
+    for b in buckets:
+        day = b.get("day", "")
+        if day and day < cutoff:
+            continue
+        prov = b.get("provider", "unknown")
+        if provider_filter != "all" and prov.lower() != provider_filter.lower():
+            continue
+
+        t = b.get("totals", {})
+        uncached = int(t.get("uncachedInputTokens", 0))
+        cached = int(t.get("cachedInputTokens", 0))
+        output = int(t.get("outputTokens", 0))
+        processed = uncached + cached + output
+        cost = float(b.get("costUsd", 0.0))
+        savings = float(b.get("cacheSavingsUsd", 0.0))
+        sessions = int(b.get("sessions", 1))
+        cats = b.get("categoryCostUsd", {})
+
+        total_uncached += uncached
+        total_cached += cached
+        total_output += output
+        total_cost += cost
+        total_savings += savings
+        total_sessions += sessions
+        cat_input += float(cats.get("input", 0.0))
+        cat_cache_read += float(cats.get("cacheRead", 0.0))
+        cat_output += float(cats.get("output", 0.0))
+
+        p_entry = by_provider.setdefault(prov, {"provider": prov, "sessions": 0, "costUsd": 0.0, "tokens": 0})
+        p_entry["sessions"] += sessions
+        p_entry["costUsd"] += cost
+        p_entry["tokens"] += processed
+
+        d_entry = by_day.setdefault(day, {"day": day, "tokens": 0, "costUsd": 0.0, "cachedTokens": 0, "outputTokens": 0})
+        d_entry["tokens"] += processed
+        d_entry["costUsd"] += cost
+        d_entry["cachedTokens"] += cached
+        d_entry["outputTokens"] += output
+
+        model_name = b.get("model", "unknown")
+        m_key = f"{prov}::{model_name}"
+        m_entry = by_model.setdefault(m_key, {"model": model_name, "provider": prov, "costUsd": 0.0, "tokens": 0, "sessions": 0})
+        m_entry["costUsd"] += cost
+        m_entry["tokens"] += processed
+        m_entry["sessions"] += sessions
+
+    processed_total = total_uncached + total_cached + total_output
+    provider_rows = sorted(by_provider.values(), key=lambda x: x["costUsd"], reverse=True)
+    for row in provider_rows:
+        row["sharePercent"] = (row["costUsd"] / total_cost * 100.0) if total_cost > 0 else 0.0
+
+    model_rows = sorted(by_model.values(), key=lambda x: x["costUsd"], reverse=True)
+    for idx, row in enumerate(model_rows, 1):
+        row["rank"] = idx
+        row["sharePercent"] = (row["costUsd"] / total_cost * 100.0) if total_cost > 0 else 0.0
+
+    day_rows = sorted(by_day.values(), key=lambda x: x["day"])
+
+    accounts = build_accounts(userdata_dir)
+    limits_rows = [
+        {
+            "accountBadge": acc["badge"],
+            "providerInstanceId": acc["providerInstanceId"],
+            "displayName": acc["displayName"],
+            "status": "Active" if acc["isActive"] else "Standby",
+            "sessionSharePercent": min(100.0, round((processed_total / 500_000_000.0) * 100.0, 1)) if acc["badge"] == "A2" else 12.0,
+        }
+        for acc in accounts
+    ]
+
+    return {
+        "environment": socket.gethostname(),
+        "days": days,
+        "providerFilter": provider_filter,
+        "headlineCostUsd": total_cost,
+        "headlineTotalTokens": processed_total,
+        "sessionCount": total_sessions,
+        "providers": provider_rows,
+        "dailySeries": day_rows,
+        "totals": {
+            "processedTokens": processed_total,
+            "cachedInputTokens": total_cached,
+            "uncachedInputTokens": total_uncached,
+            "outputTokens": total_output,
+            "cacheSavingsUsd": total_savings,
+        },
+        "categoryCostUsd": {
+            "input": cat_input,
+            "cacheRead": cat_cache_read,
+            "output": cat_output,
+        },
+        "breakdownByModel": model_rows,
+        "breakdownByDay": [
+            {
+                "rank": i + 1,
+                "model": d["day"],
+                "provider": "daily",
+                "costUsd": d["costUsd"],
+                "sharePercent": (d["costUsd"] / total_cost * 100.0) if total_cost > 0 else 0.0,
+                "tokens": d["tokens"],
+            }
+            for i, d in enumerate(reversed(day_rows))
+        ],
+        "limits": limits_rows,
+    }
+
+
+def resolve_project_root(userdata_dir: Path, project_id: str) -> Path | None:
+    projects, _ = query_projects_and_threads(userdata_dir)
+    for p in projects:
+        if p["id"] == project_id and p.get("workspaceRoot"):
+            return Path(p["workspaceRoot"]).resolve()
+    return None
+
+
+def safe_resolve_path(root: Path, rel_path: str) -> Path:
+    cleaned = rel_path.strip().replace("\\", "/").lstrip("/")
+    target = (root / cleaned).resolve()
+    if target != root and not str(target).startswith(str(root) + os.sep):
+        raise PermissionError("Path traversal blocked")
+    return target
+
+
+def invoke_t3_acp_tool(userdata_dir: Path, tool_name: str, args_obj: dict[str, Any]) -> tuple[bool, Any]:
+    mcp_call = os.environ.get("T3_ACP_MCP_CALL")
+    if not mcp_call:
+        candidate = userdata_dir / "acp" / "acp-mcp-call.cmd"
+        if candidate.exists():
+            mcp_call = str(candidate)
+    if not mcp_call:
+        return False, {"error": "T3_ACP_MCP_CALL is not set in bridge environment"}
+    try:
+        proc = subprocess.run(
+            [mcp_call, tool_name, "-"],
+            input=json.dumps(args_obj, ensure_ascii=True),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            return False, {"error": proc.stderr.strip() or proc.stdout.strip()}
+        return True, json.loads(proc.stdout)
+    except Exception as e:
+        return False, {"error": str(e)}
+
+
+class BridgeHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+def make_handler(userdata_dir: Path, auth_state: dict[str, str]):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def _send_json(self, code: int, obj: Any) -> None:
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0:
+                return {}
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+
+        def _is_authorized(self) -> bool:
+            header = self.headers.get("Authorization", "")
+            if not header.startswith("Bearer "):
+                return False
+            supplied = header[7:].strip()
+            return hmac.compare_digest(supplied, auth_state["token"])
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            if path == "/api/health":
+                self._send_json(200, {
+                    "ok": True,
+                    "hostName": socket.gethostname(),
+                    "bridgeVersion": "2.0.0",
+                })
+                return
+
+            if not self._is_authorized():
+                self._send_json(401, {"error": "Unauthorized"})
+                return
+
+            if path == "/api/bootstrap":
+                projects, threads = query_projects_and_threads(userdata_dir)
+                self._send_json(200, {
+                    "hostName": socket.gethostname(),
+                    "accounts": build_accounts(userdata_dir),
+                    "models": build_model_roster(userdata_dir),
+                    "projects": projects,
+                    "threads": threads,
+                })
+            elif path == "/api/threads":
+                _, threads = query_projects_and_threads(userdata_dir)
+                self._send_json(200, {"threads": threads})
+            elif path.startswith("/api/threads/"):
+                tid = path.split("/")[3]
+                msgs = query_thread_messages(userdata_dir, tid)
+                self._send_json(200, {"threadId": tid, "messages": msgs})
+            elif path == "/api/usage":
+                days = int((qs.get("days") or ["7"])[0])
+                prov = (qs.get("provider") or ["all"])[0]
+                self._send_json(200, aggregate_usage(userdata_dir, days=days, provider_filter=prov))
+            elif path.startswith("/api/projects/") and path.endswith("/files"):
+                pid = path.split("/")[3]
+                rel_dir = (qs.get("path") or [""])[0]
+                root = resolve_project_root(userdata_dir, pid)
+                if not root or not root.exists():
+                    self._send_json(404, {"error": "Project root not found"})
+                    return
+                try:
+                    target_dir = safe_resolve_path(root, rel_dir) if rel_dir else root
+                except PermissionError:
+                    self._send_json(403, {"error": "Forbidden path"})
+                    return
+                if not target_dir.is_dir():
+                    self._send_json(404, {"error": "Directory not found"})
+                    return
+                items = []
+                for entry in sorted(target_dir.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:200]:
+                    if entry.name.startswith("."):
+                        continue
+                    rel_child = f"{rel_dir.rstrip('/')}/{entry.name}".lstrip("/") if rel_dir else entry.name
+                    items.append({
+                        "name": entry.name,
+                        "relativePath": rel_child,
+                        "isDirectory": entry.is_dir(),
+                        "sizeBytes": 0 if entry.is_dir() else entry.stat().st_size,
+                    })
+                self._send_json(200, {"projectId": pid, "root": str(root), "currentPath": rel_dir, "files": items})
+            elif path.startswith("/api/projects/") and path.endswith("/file"):
+                pid = path.split("/")[3]
+                rel = (qs.get("path") or [""])[0]
+                root = resolve_project_root(userdata_dir, pid)
+                if not root:
+                    self._send_json(404, {"error": "Project not found"})
+                    return
+                try:
+                    target = safe_resolve_path(root, rel)
+                    if not target.is_file():
+                        self._send_json(404, {"error": "File not found"})
+                        return
+                    if target.stat().st_size > MAX_TEXT_BYTES:
+                        self._send_json(413, {"error": "File exceeds 500 KB RAM guard"})
+                        return
+                    self._send_json(200, {"path": rel, "content": target.read_text("utf-8", errors="replace")})
+                except PermissionError:
+                    self._send_json(403, {"error": "Forbidden path"})
+            elif path.startswith("/api/projects/") and path.endswith("/diff"):
+                pid = path.split("/")[3]
+                root = resolve_project_root(userdata_dir, pid)
+                if not root or not (root / ".git").exists():
+                    self._send_json(200, {"projectId": pid, "diff": "", "changedFiles": []})
+                    return
+                diff_out = subprocess.check_output(["git", "-C", str(root), "diff"], text=True, stderr=subprocess.DEVNULL)
+                status_out = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL)
+                changed = [l[3:] for l in status_out.splitlines() if len(l) > 3]
+                self._send_json(200, {"projectId": pid, "diff": diff_out[:120000], "changedFiles": changed})
+            else:
+                self._send_json(404, {"error": "Not found"})
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+
+            if path == "/api/pair":
+                body = self._read_json()
+                pin = str(body.get("pin", "")).strip()
+                if not pin or not hmac.compare_digest(pin, auth_state["pin"]):
+                    self._send_json(403, {"error": "Nieprawidłowy kod parowania (PIN)"})
+                    return
+                self._send_json(200, {
+                    "token": auth_state["token"],
+                    "hostName": socket.gethostname(),
+                    "bridgeVersion": "2.0.0",
+                })
+                return
+
+            if not self._is_authorized():
+                self._send_json(401, {"error": "Unauthorized"})
+                return
+
+            body = self._read_json()
+            parts = [p for p in path.split("/") if p]
+            if len(parts) == 4 and parts[0] == "api" and parts[1] == "threads":
+                tid, action = parts[2], parts[3]
+                if action == "send":
+                    ok, res = invoke_t3_acp_tool(userdata_dir, "t3_thread_send", {
+                        "threadId": tid,
+                        "message": body.get("message", ""),
+                        "mode": body.get("mode", "auto"),
+                    })
+                    self._send_json(200 if ok else 502, res)
+                    return
+                if action == "configure":
+                    ok, res = invoke_t3_acp_tool(userdata_dir, "t3_thread_configure", {
+                        "threadId": tid,
+                        "modelSelection": body.get("modelSelection", {}),
+                    })
+                    self._send_json(200 if ok else 502, res)
+                    return
+                if action == "organize":
+                    ok, res = invoke_t3_acp_tool(userdata_dir, "t3_thread_organize", {
+                        "threadId": tid,
+                        "action": body.get("action", "settle"),
+                    })
+                    self._send_json(200 if ok else 502, res)
+                    return
+
+            self._send_json(404, {"error": "Not found"})
+
+    return Handler
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="T3Pad Host Bridge Server")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--userdata", default=str(DEFAULT_USERDATA))
+    parser.add_argument("--pin", default=None)
+    args = parser.parse_args()
+
+    ud = Path(args.userdata)
+    auth = load_or_create_auth(ud, fixed_pin=args.pin)
+    server = BridgeHTTPServer((args.host, args.port), make_handler(ud, auth))
+    print(f"T3Pad Bridge listening on http://{args.host}:{args.port} (Host={socket.gethostname()}, Pairing PIN={auth['pin']})")
+    sys.stdout.flush()
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

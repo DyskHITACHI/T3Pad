@@ -4,6 +4,15 @@ Natywny, lokalny workspace AI **T3 Code** zaprojektowany specjalnie dla **iPada 
 
 ## Główne możliwości (po polsku)
 
+- **Zero-Reauth Mostek PC (`T3Pad Host Bridge` -> `t3code`):**
+  - Parowanie jednym 6-cyfrowym kodem PIN przez LAN / Tailscale (`bridge/t3pad_bridge.py`, domyślnie port `8787`) — wszystkie aktywne sesje kont na PC (**`AN`**, **`A2`**, **`A3`**, **`CO`**, **`C2`**, **`Claude`**) działają natychmiast na iPadzie bez ponownego logowania lub 2FA.
+  - Przełącznik kont **1 kliknięciem** w pasku kompozytora pozwala zmienić konto (np. `AN` ↔ `A2` ↔ `A3`) w połowie wątku w razie limitu zapytań.
+- **Dwukierunkowa synchronizacja wątków i projektów PC:**
+  - Synchronizacja w czasie rzeczywistym wątków (`Settle`, przypięcia, status pracy, czas względny, historia wiadomości) oraz lokalnych projektów PC (`bakow` na hoście `Mango`) z bezpiecznym podglądem plików i szufladą **Git Diff** zoptymalizowaną pod dotyk.
+- **Pełny selektor modeli i `Thinking Level` (jak w `t3code`):**
+  - Szyna dostawców/kont (`★`, `ALL`, `CO`, `C2`, `Claude`, `AN`, `A2`, `A3`), wyszukiwarka modeli z podglądem skrótów (`⌘1`..`⌘9`), pełny katalog z **`Gemini 4 Hydrogen`**, **`Gemini 4 Neon`**, **`gpt-6-luna`**, Codex i Claude oraz kolumna **`Thinking Level`** (`Low`, `Medium`, `High`, `Extra`) zapisywana dla każdego wątku + powiadomienia lokalne z dźwiękiem po zakończeniu runów `High` / `Extra`.
+- **Panel Analityczny `Usage` (Koszty, Tokeny i Limity):**
+  - Filtry środowiska, dostawcy, zakresu czasu (`Past 24h`, `7 days`, `30 days`, `90 days`), przełącznik `Cost` / `Tokens` / `Limits`, wykres liniowo-warstwowy zużycia dziennego, pasek `Totals` (w tym oszczędności z cache), pasek podziału tokenów oraz tabela `Breakdown` (`Model` | `Day`).
 - **Lokalny system plików i integracja z aplikacją Pliki (`Files`):**
   - `UIFileSharingEnabled` oraz `LSSupportsOpeningDocumentsInPlace` udostępniają katalog `Documents/Workspaces` bezpośrednio w aplikacji **Pliki** oraz po USB-C.
   - Import plików/folderów przez `UIDocumentPickerViewController` oraz zdjęć i wideo przez `PhotosPicker`.

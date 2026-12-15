@@ -6,6 +6,7 @@ import Observation
 final class AgentOrchestrator {
     var selectedProvider: AIProvider = .gemini
     var selectedModel: String = AIProvider.gemini.defaultModel
+    var selectedThinkingLevel: ThinkingLevel = .high
     var tasks: [AgentTaskItem] = []
     var messages: [ChatMessage] = []
     var isRunning: Bool = false
@@ -311,6 +312,11 @@ final class AgentOrchestrator {
                     await persistCheckpoint(activeCheckpoint: nil)
                     await workspace.refreshFiles()
                     backgroundProgressFraction = 1.0
+                    LocalNotificationService.shared.notifyThinkingRunCompleted(
+                        title: taskTitle,
+                        modelName: currentModel,
+                        thinkingLevel: selectedThinkingLevel
+                    )
                     await BackgroundExecutionCoordinator.shared.completeContinuedTask(kind: .agentTask, success: true)
                     return
                 }

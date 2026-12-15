@@ -1,5 +1,12 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] v2.0 Zero-Reauth Mostek PC, Pełny Selektor Modeli, Dashboard Usage i Ciemny Motyw
+- Dodano serwer mostka **`bridge/t3pad_bridge.py`** (+ `bridge/start_bridge.ps1`) oraz klienta Swift (`T3HostBridgeClient`, `T3BridgeSyncService`) do bezpiecznego parowania 6-cyfrowym kodem PIN po LAN/Tailscale — aktywne sesje kont na PC (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`) działają od razu w T3Pad bez ponownego logowania ani 2FA.
+- Dodano **1-kliknięciowy przełącznik kont** (`AN` / `A2` / `A3` / `CO` / `C2` / `Claude`) w pasku kompozytora do natychmiastowej zmiany konta w trakcie wątku po przekroczeniu limitów.
+- Przebudowano **selektor modeli (`T3ModelPickerPopover`)** na wzór `t3code`: lewa szyna kont z ulubionymi (`★`), wyszukiwarka ze skrótami (`⌘1`..`⌘9`), pełna lista modeli (`Gemini 4 Hydrogen`, `Gemini 4 Neon`, `gpt-6-luna`, Codex, Claude) oraz prawa kolumna **`Thinking Level`** (`Low`, `Medium`, `High`, `Extra`).
+- Dodano zakładkę analityczną **`Usage`** (`UsageDashboardView`): filtry zakresu czasu (`Past 24h`, `7 days`, `30 days`, `90 days`), tryby `Cost` / `Tokens` / `Limits`, wykres dziennego zużycia, metryki `Totals`, pasek podziału tokenów i tabelę `Breakdown` (`Model` | `Day`).
+- Dodano dwukierunkową synchronizację wątków PC (`Settle`, przypięcia, status pracy) i plików projektów PC, wysuwaną szufladę **`Git Diff`** (`GitDiffDrawerView`), ciemny motyw `#16141F` / `#1E1B29` (`T3Theme`) oraz lokalne powiadomienia iPadOS z dźwiękiem po zakończeniu runów `High` / `Extra`.
+
 ## [2026-12-15] Poprawka Sendable w GitHubClient (Swift 6)
 - Zamieniono tablicę `[String: Any]` w `GitHubClient.pullRepositoryTree` na bezpieczną strukturę `GitBlobDescriptor: Sendable`, eliminując błąd wyścigu danych `sending 'chunk' risks causing data races` pod Xcode 26.3.
 

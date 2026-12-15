@@ -4,12 +4,15 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var agent: AgentOrchestrator
     @Bindable var modelCatalog: ModelCatalogService
+    @Bindable var bridge: T3BridgeSyncService
 
     @State private var presetProvider: AIProvider = .gemini
     @State private var apiKeys: [AIProvider: String] = [:]
     @State private var baseURLInputs: [AIProvider: String] = [:]
     @State private var customModelInputs: [AIProvider: String] = [:]
     @State private var githubToken: String = ""
+    @State private var bridgeURLInput: String = ""
+    @State private var bridgePINInput: String = ""
     @State private var savedBanner: String?
 
     var body: some View {
@@ -20,6 +23,75 @@ struct SettingsSheet: View {
                     .ignoresSafeArea()
 
                 Form {
+                    Section("PC T3 Code Bridge (Zero-Reauth LAN / Tailscale)") {
+                        HStack {
+                            Image(systemName: bridge.isConnected ? "checkmark.shield.fill" : "desktopcomputer")
+                                .foregroundStyle(bridge.isConnected ? T3Theme.accentTeal : T3Theme.accentAmber)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bridge.statusMessage)
+                                    .font(.subheadline.weight(.semibold))
+                                if let err = bridge.lastError {
+                                    Text(err)
+                                        .font(.caption2)
+                                        .foregroundStyle(.red)
+                                }
+                            }
+                        }
+
+                        TextField("Adres mostka PC (np. http://192.168.0.131:8787)", text: $bridgeURLInput)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .font(.system(.caption, design: .monospaced))
+
+                        if !bridge.isPaired {
+                            HStack {
+                                TextField("6-cyfrowy PIN z PC", text: $bridgePINInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .keyboardType(.numberPad)
+                                    .font(.system(.subheadline, design: .monospaced))
+
+                                Button("Paruj 1 kliknięciem") {
+                                    Task {
+                                        await bridge.pairWithHost(url: bridgeURLInput, pin: bridgePINInput)
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(T3Theme.accentPurple)
+                                .disabled(bridgePINInput.trimmingCharacters(in: .whitespacesAndNewlines).count < 6 || bridge.isSyncing)
+                            }
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(bridge.accounts) { acc in
+                                        Text("\(acc.badge) • \(acc.isActive ? "Active" : "Off")")
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(acc.accentColor.opacity(0.22))
+                                            .foregroundStyle(acc.accentColor)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                            }
+
+                            HStack {
+                                Button("Odśwież sesje PC") {
+                                    bridge.hostURLString = bridgeURLInput
+                                    Task { await bridge.syncAll() }
+                                }
+                                .buttonStyle(.bordered)
+
+                                Spacer()
+
+                                Button("Rozłącz PC", role: .destructive) {
+                                    Task { await bridge.disconnect() }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+
                     Section("Presety dostawców AI (1 kliknięcie)") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -164,6 +236,7 @@ struct SettingsSheet: View {
                 }
             }
             .task {
+                bridgeURLInput = bridge.hostURLString
                 presetProvider = agent.selectedProvider
                 for provider in AIProvider.allCases {
                     apiKeys[provider] = await KeychainStore.shared.loadSecret(for: provider.keychainKey) ?? ""

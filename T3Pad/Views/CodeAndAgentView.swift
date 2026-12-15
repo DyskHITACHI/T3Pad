@@ -4,18 +4,22 @@ struct CodeAndAgentView: View {
     @Bindable var workspace: WorkspaceManager
     @Bindable var modelCatalog: ModelCatalogService
     @Bindable var agent: AgentOrchestrator
+    @Bindable var bridge: T3BridgeSyncService
 
     @State private var promptInput: String = ""
+    @State private var showModelPopover: Bool = false
+    @State private var usePCBridgeExecution: Bool = true
 
     var body: some View {
         HSplitOrAdaptiveLayout {
             // Left: Code Editor
             VStack(spacing: 0) {
                 HStack {
-                    Image(systemName: "doc.plaintext")
-                        .foregroundStyle(.secondary)
-                    Text(workspace.selectedFilePath ?? "Wybierz plik z listy po lewej")
+                    Image(systemName: bridge.remotePreviewFilename != nil && workspace.selectedFilePath == nil ? "desktopcomputer" : "doc.plaintext")
+                        .foregroundStyle(T3Theme.textSecondary)
+                    Text(workspace.selectedFilePath ?? bridge.remotePreviewFilename ?? "Wybierz plik lokalny lub z projektu PC")
                         .font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(T3Theme.textPrimary)
                         .lineLimit(1)
                     if workspace.isDirty {
                         Text("• niezapisane")
@@ -23,7 +27,14 @@ struct CodeAndAgentView: View {
                             .foregroundStyle(.orange)
                     }
                     Spacer()
-                    if workspace.selectedFilePath != nil {
+                    if bridge.remotePreviewFilename != nil && workspace.selectedFilePath == nil {
+                        Button("Zamknij podgląd PC") {
+                            bridge.remotePreviewFilename = nil
+                            bridge.remotePreviewContent = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else if workspace.selectedFilePath != nil {
                         Button("Zapisz") {
                             Task { await workspace.saveCurrentFile() }
                         }
@@ -34,11 +45,21 @@ struct CodeAndAgentView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(.bar)
+                .background(T3Theme.elevatedCard)
 
-                Divider()
+                Divider().background(T3Theme.border)
 
-                if let err = workspace.editorError {
+                if let remoteText = bridge.remotePreviewContent, workspace.selectedFilePath == nil {
+                    ScrollView {
+                        Text(remoteText)
+                            .font(.system(size: 13.5, design: .monospaced))
+                            .foregroundStyle(T3Theme.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(12)
+                    }
+                    .background(T3Theme.background)
+                } else if let err = workspace.editorError {
                     VStack(spacing: 12) {
                         Image(systemName: "exclamationmark.shield")
                             .font(.largeTitle)
@@ -70,29 +91,62 @@ struct CodeAndAgentView: View {
 
             Divider()
 
-            // Right: AI Agent Chat & Prompt
+            // Right: AI Agent Chat & Prompt (PC Bridge + Local Agent)
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    Picker("Dostawca AI", selection: Binding(
-                        get: { agent.selectedProvider },
-                        set: { agent.selectProvider($0, catalog: modelCatalog) }
-                    )) {
-                        ForEach(AIProvider.allCases) { p in
-                            Text(p.shortName).tag(p)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    Button {
+                        showModelPopover = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(bridge.selectedAccount.badge)
+                                .font(.system(.caption2, design: .rounded).bold())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(bridge.selectedAccount.accentColor.opacity(0.25))
+                                .foregroundStyle(bridge.selectedAccount.accentColor)
+                                .clipShape(Capsule())
 
-                    Picker("Model", selection: $agent.selectedModel) {
-                        ForEach(modelCatalog.availableModels(for: agent.selectedProvider), id: \.self) { model in
-                            Text(model).tag(model)
+                            Text(bridge.isPaired ? bridge.selectedModelID : agent.selectedModel)
+                                .font(.system(.caption, design: .monospaced).weight(.semibold))
+                                .foregroundStyle(T3Theme.textPrimary)
+                                .lineLimit(1)
+
+                            Text("• \(bridge.selectedThinkingLevel.rawValue)")
+                                .font(.caption2.bold())
+                                .foregroundStyle(T3Theme.accentPurple)
+
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(T3Theme.textSecondary)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(T3Theme.subtleSurface)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(T3Theme.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    .pickerStyle(.menu)
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showModelPopover) {
+                        T3ModelPickerPopover(bridge: bridge, agent: agent)
+                    }
 
                     Spacer()
 
-                    if modelCatalog.isSyncing {
+                    if let activeThread = bridge.threads.first(where: { $0.id == bridge.selectedThreadId }) {
+                        Button {
+                            Task {
+                                await bridge.organizeThread(activeThread.id, action: activeThread.isSettled ? "unsettle" : "settle")
+                            }
+                        } label: {
+                            Label(activeThread.isSettled ? "Settled" : "Settle", systemImage: activeThread.isSettled ? "checkmark.seal.fill" : "checkmark.seal")
+                                .font(.caption2.bold())
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .tint(activeThread.isSettled ? T3Theme.accentTeal : T3Theme.accentPurple)
+                    }
+
+                    if modelCatalog.isSyncing || bridge.isSyncing {
                         ProgressView()
                             .controlSize(.mini)
                     }
@@ -104,20 +158,28 @@ struct CodeAndAgentView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(.bar)
+                .background(T3Theme.elevatedCard)
 
-                Divider()
+                Divider().background(T3Theme.border)
 
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
-                            ForEach(agent.messages) { msg in
-                                chatBubble(msg)
-                                    .id(msg.id)
+                            if bridge.isPaired && bridge.selectedThreadId != nil && usePCBridgeExecution {
+                                ForEach(bridge.selectedThreadMessages) { bMsg in
+                                    syncedMessageBubble(bMsg)
+                                        .id(bMsg.id)
+                                }
+                            } else {
+                                ForEach(agent.messages) { msg in
+                                    chatBubble(msg)
+                                        .id(msg.id)
+                                }
                             }
                         }
                         .padding(12)
                     }
+                    .background(T3Theme.background)
                     .onChange(of: agent.messages.count) { _, _ in
                         if let last = agent.messages.last {
                             withAnimation {
@@ -125,30 +187,127 @@ struct CodeAndAgentView: View {
                             }
                         }
                     }
+                    .onChange(of: bridge.selectedThreadMessages.count) { _, _ in
+                        if let last = bridge.selectedThreadMessages.last {
+                            withAnimation {
+                                proxy.scrollTo(last.id, anchor: .bottom)
+                            }
+                        }
+                    }
                 }
 
-                Divider()
+                Divider().background(T3Theme.border)
 
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Polecenie dla agenta T3 (np. Dodaj wykres w App.tsx)...", text: $promptInput, axis: .vertical)
-                        .lineLimit(1...5)
-                        .textFieldStyle(.roundedBorder)
+                // 1-Tap Account Switcher Bar + Composer
+                VStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(bridge.accounts) { acc in
+                                let isSelected = bridge.selectedAccount.providerInstanceId == acc.providerInstanceId
+                                Button {
+                                    Task { await bridge.switchAccount(acc) }
+                                } label: {
+                                    Text(acc.badge)
+                                        .font(.system(.caption2, design: .rounded).bold())
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(isSelected ? acc.accentColor.opacity(0.28) : T3Theme.subtleSurface)
+                                        .foregroundStyle(isSelected ? acc.accentColor : T3Theme.textSecondary)
+                                        .overlay(
+                                            Capsule().stroke(isSelected ? acc.accentColor : T3Theme.border, lineWidth: 1)
+                                        )
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
 
-                    Button {
-                        let text = promptInput
-                        promptInput = ""
-                        agent.enqueueAndRun(prompt: text, workspace: workspace, catalog: modelCatalog)
-                    } label: {
-                        Image(systemName: "paperplane.fill")
+                            Spacer(minLength: 8)
+
+                            if bridge.isPaired && bridge.selectedThreadId != nil {
+                                Button {
+                                    usePCBridgeExecution.toggle()
+                                } label: {
+                                    Label(usePCBridgeExecution ? "PC Host" : "iPad Local", systemImage: usePCBridgeExecution ? "desktopcomputer" : "ipad")
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(T3Theme.subtleSurface)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(promptInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    HStack(alignment: .bottom, spacing: 8) {
+                        TextField(
+                            bridge.isPaired && bridge.selectedThreadId != nil && usePCBridgeExecution
+                            ? "Wyślij wiadomość do wątku PC (\(bridge.selectedAccount.badge))..."
+                            : "Polecenie dla agenta T3 (np. Dodaj wykres w App.tsx)...",
+                            text: $promptInput,
+                            axis: .vertical
+                        )
+                        .lineLimit(1...5)
+                        .padding(8)
+                        .background(T3Theme.subtleSurface)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(T3Theme.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                        Button {
+                            let text = promptInput
+                            promptInput = ""
+                            if bridge.isPaired && bridge.selectedThreadId != nil && usePCBridgeExecution {
+                                Task { await bridge.sendMessageToActiveThread(text) }
+                            } else {
+                                agent.selectedThinkingLevel = bridge.selectedThinkingLevel
+                                agent.enqueueAndRun(prompt: text, workspace: workspace, catalog: modelCatalog)
+                            }
+                        } label: {
+                            Image(systemName: "paperplane.fill")
+                                .padding(8)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(T3Theme.accentPurple)
+                        .disabled(promptInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                 }
                 .padding(10)
-                .background(.bar)
+                .background(T3Theme.elevatedCard)
             }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private func syncedMessageBubble(_ msg: T3SyncedMessage) -> some View {
+        let isUser = msg.role.lowercased() == "user"
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(isUser ? "Ty" : "T3 Code (\(bridge.selectedAccount.badge))")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isUser ? T3Theme.accentPurple : T3Theme.accentTeal)
+                Spacer()
+                if let ts = msg.timestamp {
+                    Text(String(ts.prefix(19)).replacingOccurrences(of: "T", with: " "))
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(T3Theme.textSecondary)
+                }
+            }
+            Text(msg.content)
+                .font(.callout)
+                .foregroundStyle(T3Theme.textPrimary)
+                .textSelection(.enabled)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isUser ? T3Theme.accentPurple.opacity(0.16) : T3Theme.elevatedCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(T3Theme.border.opacity(0.6), lineWidth: 1)
+        )
     }
 
     @ViewBuilder

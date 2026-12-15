@@ -164,6 +164,7 @@ enum AIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
 enum WorkspaceTab: String, CaseIterable, Identifiable, Sendable {
     case codeAndAI = "Kod & AI"
     case diff = "Diff"
+    case usage = "Usage"
     case livePreview = "Podgląd Live"
     case cloudBrowser = "Cloud Browser"
     case mediaStudio = "Media & Wideo"
@@ -175,6 +176,7 @@ enum WorkspaceTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .codeAndAI: return "chevron.left.forwardslash.chevron.right"
         case .diff: return "arrow.left.arrow.right.square"
+        case .usage: return "chart.xyaxis.line"
         case .livePreview: return "play.display"
         case .cloudBrowser: return "cloud.fill"
         case .mediaStudio: return "film.stack"
