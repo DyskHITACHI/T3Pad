@@ -8,6 +8,7 @@ struct T3PadApp: App {
     @State private var workspace = WorkspaceManager()
     @State private var modelCatalog = ModelCatalogService()
     @State private var agent = AgentOrchestrator()
+    @State private var bridge = T3BridgeSyncService()
     @State private var localServer = LocalHTTPServer()
     @State private var mediaComposer = MediaComposerService()
     @State private var downloadManager = BackgroundDownloadManager()
@@ -19,14 +20,18 @@ struct T3PadApp: App {
                 workspace: workspace,
                 modelCatalog: modelCatalog,
                 agent: agent,
+                bridge: bridge,
                 localServer: localServer,
                 mediaComposer: mediaComposer,
                 downloadManager: downloadManager,
                 consoleLogs: $consoleLogs
             )
+            .preferredColorScheme(.dark)
             .task {
                 localServer.start(preferredPort: 8080)
                 localServer.updateSnapshot(from: workspace)
+                await LocalNotificationService.shared.requestPermissionIfNeeded()
+                await bridge.restoreAndStartPolling()
                 await modelCatalog.syncAllConfiguredProvidersIfStale()
                 await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
             }
@@ -39,6 +44,7 @@ struct T3PadApp: App {
                         await workspace.refreshFiles()
                         localServer.start(preferredPort: 8080)
                         localServer.updateSnapshot(from: workspace)
+                        await bridge.syncAll()
                         await modelCatalog.syncAllConfiguredProvidersIfStale()
                         await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
                     }

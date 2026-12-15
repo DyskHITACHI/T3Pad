@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct WorkspaceSidebarView: View {
     @Bindable var workspace: WorkspaceManager
+    @Bindable var bridge: T3BridgeSyncService
     @Binding var selectedTab: WorkspaceTab
     @Binding var showGitHubSync: Bool
     @Binding var showSettings: Bool
@@ -26,6 +27,137 @@ struct WorkspaceSidebarView: View {
 
     var body: some View {
         List {
+            if bridge.isPaired {
+                Section("Wątki PC T3 Code (\(bridge.threads.count))") {
+                    ForEach(bridge.threads.prefix(12)) { thread in
+                        Button {
+                            Task {
+                                await bridge.selectThread(thread)
+                                selectedTab = .codeAndAI
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if thread.isRunning {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                } else if thread.isPinned {
+                                    Image(systemName: "pin.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(T3Theme.accentAmber)
+                                } else {
+                                    Image(systemName: thread.isSettled ? "checkmark.seal.fill" : "bubble.left.and.bubble.right")
+                                        .font(.caption2)
+                                        .foregroundStyle(thread.isSettled ? T3Theme.accentTeal : T3Theme.textSecondary)
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(thread.title)
+                                        .font(.caption.weight(bridge.selectedThreadId == thread.id ? .bold : .medium))
+                                        .foregroundStyle(T3Theme.textPrimary)
+                                        .lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Text(thread.accountBadge)
+                                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(T3Theme.accentPurple.opacity(0.25))
+                                            .clipShape(Capsule())
+                                        Text(thread.modelId)
+                                            .font(.system(size: 9, design: .monospaced))
+                                            .foregroundStyle(T3Theme.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+
+                                Spacer()
+
+                                Text(thread.relativeTimeLabel)
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(T3Theme.textSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                Task { await bridge.organizeThread(thread.id, action: thread.isSettled ? "unsettle" : "settle") }
+                            } label: {
+                                Label(thread.isSettled ? "Unsettle" : "Settle", systemImage: "checkmark.seal")
+                            }
+                            .tint(T3Theme.accentTeal)
+
+                            Button {
+                                Task { await bridge.organizeThread(thread.id, action: thread.isPinned ? "unpin" : "pin") }
+                            } label: {
+                                Label(thread.isPinned ? "Odepnij" : "Przypnij", systemImage: "pin")
+                            }
+                            .tint(T3Theme.accentAmber)
+                        }
+                    }
+                }
+
+                if !bridge.projects.isEmpty {
+                    Section("Projekty PC (\(bridge.hostName))") {
+                        ForEach(bridge.projects) { proj in
+                            Button {
+                                Task {
+                                    await bridge.loadRemoteFiles(projectId: proj.id, subPath: "")
+                                    await bridge.loadRemoteDiff(projectId: proj.id)
+                                }
+                            } label: {
+                                HStack {
+                                    Image(systemName: "externaldrive.connected.to.line.below")
+                                        .foregroundStyle(T3Theme.accentTeal)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(proj.title)
+                                            .font(.subheadline.weight(.semibold))
+                                        Text(proj.workspaceRoot)
+                                            .font(.system(.caption2, design: .monospaced))
+                                            .foregroundStyle(T3Theme.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if !bridge.remoteCurrentPath.isEmpty, let pid = bridge.selectedProjectId {
+                            Button {
+                                let parent = (bridge.remoteCurrentPath as NSString).deletingLastPathComponent
+                                Task { await bridge.loadRemoteFiles(projectId: pid, subPath: parent) }
+                            } label: {
+                                Label(".. (\(bridge.remoteCurrentPath))", systemImage: "arrow.up.left.square")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(T3Theme.accentAmber)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        ForEach(bridge.remoteFiles.prefix(40)) { entry in
+                            Button {
+                                if let pid = bridge.selectedProjectId {
+                                    Task {
+                                        workspace.selectedFilePath = nil
+                                        await bridge.openRemoteFile(projectId: pid, entry: entry)
+                                        if !entry.isDirectory {
+                                            selectedTab = .codeAndAI
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Image(systemName: entry.isDirectory ? "folder.fill" : "doc.text")
+                                        .foregroundStyle(entry.isDirectory ? T3Theme.accentPurple : T3Theme.accentTeal)
+                                    Text(entry.name)
+                                        .font(.system(.caption, design: .monospaced))
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
             Section("Projekty (Pliki / Files)") {
                 Picker("Aktywny projekt", selection: Binding(
                     get: { workspace.activeProject?.id ?? UUID() },
