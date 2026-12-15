@@ -1,5 +1,8 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Przełączenie runnera CI na macos-15-intel (Xcode 26.3)
+- Przełączono `.github/workflows/build-ipa.yml` z `macos-15` na `macos-15-intel` (który ma preinstalowane Xcode 26.x do kompilacji krzyżowej `-sdk iphoneos` `arm64`), aby ominąć 15-minutowe kolejki na runnerach `macOS arm64`.
+
 ## [2026-12-15] Poprawka enum AIProvider w T3ModelPickerPopover (Swift 6)
 - Poprawiono literówkę `.openAI` -> `.openai` w `T3ModelPickerPopover.swift` przy wyborze modeli Codex oraz dodano regułę wykrywania w `Tests/simulation_suite.py`.
 
