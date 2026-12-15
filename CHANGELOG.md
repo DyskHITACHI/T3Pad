@@ -1,5 +1,8 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-15] Poprawka runnera CI (Xcode 26/27 na macos-15)
+- Przełączono workflow `.github/workflows/build-ipa.yml` na runner `macos-15` z automatycznym wyborem najnowszego `/Applications/Xcode_26*.app` / `Xcode_27*.app`, omijając zator kolejki arm64 na `macos-latest`.
+
 ## [2026-12-15] Rozszerzenie wielodostawcowe AI, Auto-Sync modeli i OTA SideStore
 - Dodano presety 1-kliknięciem z edytowalnym Base URL i własnym `Model ID`: **Google Gemini (Gemini 4 / Neon)**, **OpenAI (ChatGPT Neon / Codex)**, **NVIDIA NIM**, **OpenRouter Free** (z nagłówkami `HTTP-Referer` i `X-Title: T3Pad`), **Groq**, **Mistral**, **Anthropic Claude** oraz **Custom OpenAI-Compatible**.
 - Dodano usługę `ModelCatalogService` z automatyczną synchronizacją live modeli (`/v1beta/models` dla Gemini i `/models` dla endpointów OpenAI-compatible) przy starcie aplikacji, zapisie klucza w Keychain, zmianie Base URL i powrocie na pierwszy plan (>6 godz.), z zapisem offline w `Application Support/model_catalog_cache.json`.
