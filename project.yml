@@ -1,0 +1,53 @@
+name: T3Pad
+options:
+  bundleIdPrefix: com.t3pad
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    PRODUCT_NAME: T3Pad
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "2"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    GENERATE_INFOPLIST_FILE: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    SUPPORTS_MACCATALYST: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+
+targets:
+  T3Pad:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: T3Pad
+        excludes:
+          - "**/*.md"
+    resources:
+      - path: T3Pad/Resources
+      - path: T3Pad/Assets.xcassets
+    info:
+      path: T3Pad/Info.plist
+    entitlements:
+      path: T3Pad/T3Pad.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.t3pad.app
+        INFOPLIST_FILE: T3Pad/Info.plist
+        CODE_SIGN_ENTITLEMENTS: T3Pad/T3Pad.entitlements
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+    scheme:
+      testTargets: []
+      gatherCoverageData: false

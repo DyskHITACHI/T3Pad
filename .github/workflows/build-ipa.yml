@@ -1,0 +1,196 @@
+name: Build & Package T3Pad IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-unsigned-ipa:
+    name: Build Unsigned IPA (iPadOS 26/27)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log active Xcode and SDK versions
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Bundle esbuild-wasm assets
+        run: |
+          chmod +x scripts/fetch-esbuild.sh
+          ./scripts/fetch-esbuild.sh 0.28.2
+
+      - name: Generate T3Pad.xcodeproj
+        run: xcodegen generate --spec project.yml
+
+      - name: Build Release App (Unsigned, Swift 6 Strict Concurrency)
+        run: |
+          xcodebuild clean build \
+            -project T3Pad.xcodeproj \
+            -scheme T3Pad \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package Payload/T3Pad.app into T3Pad-unsigned.ipa
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/T3Pad.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Built .app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf Payload T3Pad-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry T3Pad-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh T3Pad-unsigned.ipa
+
+      - name: Upload IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: T3Pad-unsigned-ipa
+          path: T3Pad-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" T3Pad-unsigned.ipa \
+            --title "T3Pad $TAG (Unsigned IPA for SideStore / LiveContainer)" \
+            --notes "Natywna kompilacja iPadOS 26/27 (Swift 6, arm64, build ${{ github.run_number }}). Zainstaluj przez SideStore lub LiveContainer." \
+            --latest
+
+      - name: Update SideStore / AltStore OTA source.json
+        run: |
+          python3 scripts/update_source_json.py \
+            --source source.json \
+            --repo "${{ github.repository }}" \
+            --branch "${{ github.ref_name }}" \
+            --run-number "${{ github.run_number }}" \
+            --ipa T3Pad-unsigned.ipa
+
+      - name: Commit updated source.json back to branch [skip ci]
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin "${{ github.ref_name }}" || true
+          git add source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ota): update SideStore source.json for v1.0.${{ github.run_number }} [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+  deploy-testflight:
+    name: Deploy to Internal TestFlight (Optional)
+    needs: build-unsigned-ipa
+    runs-on: macos-latest
+
+    steps:
+      - name: Check App Store Connect API secrets
+        id: asc_check
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "App Store Connect secrets not configured; skipping TestFlight upload."
+          fi
+
+      - name: Checkout repository
+        if: steps.asc_check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen & bundle esbuild-wasm
+        if: steps.asc_check.outputs.configured == 'true'
+        run: |
+          brew install xcodegen
+          chmod +x scripts/fetch-esbuild.sh
+          ./scripts/fetch-esbuild.sh 0.28.2
+          xcodegen generate --spec project.yml
+
+      - name: Prepare App Store Connect API key
+        if: steps.asc_check.outputs.configured == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p private_keys
+          printf '%s' "$ASC_KEY_P8" > "private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive signed build for TestFlight
+        if: steps.asc_check.outputs.configured == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild archive \
+            -project T3Pad.xcodeproj \
+            -scheme T3Pad \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/T3Pad.xcarchive \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Export & Upload IPA to TestFlight
+        if: steps.asc_check.outputs.configured == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/T3Pad.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          rm -rf private_keys
