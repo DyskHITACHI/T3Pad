@@ -15,12 +15,22 @@
       "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#3B7DF5",
       "category": "developer",
-      "version": "1.0.8",
-      "versionDate": "2026-12-15T19:30:12Z",
-      "versionDescription": "## T3Pad v1.0.8 (build 8)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)\n- fix: use AIProvider.openai enum case in T3ModelPickerPopover (8c1feb8)\n- feat: zero-reauth PC t3code bridge, model/thinking picker, usage dashboard, and standing CI rules (64d1e8a)\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)\n- fix(swift6): make toolDefinitions Sendable and clean project.yml resources (3647bb7)",
-      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.8/T3Pad-unsigned.ipa",
+      "version": "1.0.9",
+      "versionDate": "2026-12-15T20:40:48Z",
+      "versionDescription": "## T3Pad v1.0.9 (build 9)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)\n- fix: use AIProvider.openai enum case in T3ModelPickerPopover (8c1feb8)\n- feat: zero-reauth PC t3code bridge, model/thinking picker, usage dashboard, and standing CI rules (64d1e8a)\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)",
+      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.9/T3Pad-unsigned.ipa",
       "size": 5592644,
       "versions": [
+        {
+          "version": "1.0.9",
+          "buildVersion": "9",
+          "date": "2026-12-15T20:40:48Z",
+          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.9/T3Pad-unsigned.ipa",
+          "size": 5592644,
+          "minOSVersion": "26.0",
+          "versionDescription": "## T3Pad v1.0.9 (build 9)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)\n- fix: use AIProvider.openai enum case in T3ModelPickerPopover (8c1feb8)\n- feat: zero-reauth PC t3code bridge, model/thinking picker, usage dashboard, and standing CI rules (64d1e8a)\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)",
+          "localizedDescription": "## T3Pad v1.0.9 (build 9)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)\n- fix: use AIProvider.openai enum case in T3ModelPickerPopover (8c1feb8)\n- feat: zero-reauth PC t3code bridge, model/thinking picker, usage dashboard, and standing CI rules (64d1e8a)\n- fix(swift6): use Sendable GitBlobDescriptor in GitHubClient.pullRepositoryTree (2861b15)"
+        },
         {
           "version": "1.0.8",
           "buildVersion": "8",
