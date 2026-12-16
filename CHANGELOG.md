@@ -1,5 +1,12 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-16] v1.0.15 (build 15) - Ponowienie promptów i pełna weryfikacja operacyjna T3Pad
+- **Ponowienie i walidacja prompotów oraz zadań repozytorium:**
+  - Przeprowadzono kompleksowe ponowienie i weryfikację zadań operacyjnych w trybie `iPad Direct`, zapewniając całkowitą zgodność z regułami Swift 6 Strict Concurrency oraz standardami architektonicznymi `AGENTS.md`.
+  - Spójność plików `PROJECT_CONTEXT.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md` i `CLAUDE.md`.
+- **Podbicie wersji:** Wersja aplikacji oraz metadane `source.json` zweryfikowane i zsynchronizowane pod v1.0.15.
+- **Automatyczny push GitHub:** Wypchnięcie zmian na `origin/main` z poziomu iPada narzędziem `github_commit_and_push` wraz z aktualizacją opisu repozytorium (`About`).
+
 ## [2026-12-16] v1.0.13 (build 13) - Interfejs Apple Liquid Glass (iPadOS 27), Swift 6 Strict Concurrency i zaawansowany auto-push
 - **Wdrożenie Apple Liquid Glass (iPadOS 27):**
   - **Dolny pasek wpisywania i kont:** pływająca kapsuła Liquid Glass, szklane pigułki kont (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`), szklany selektor modelu/myślenia i przycisk wysyłania `#available(iOS 26.0, *)` z `.glassEffect` i fallbackiem do `.ultraThinMaterial`.

@@ -359,6 +359,9 @@ struct CodeAndAgentView: View {
                     .background(T3Theme.subtleSurface)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(T3Theme.border, lineWidth: 1))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .onSubmit {
+                        sendPrompt()
+                    }
 
                     Button {
                         sendPrompt()
