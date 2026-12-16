@@ -15,12 +15,22 @@
       "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#3B7DF5",
       "category": "developer",
-      "version": "1.0.11",
-      "versionDate": "2026-12-15T23:17:03Z",
-      "versionDescription": "## T3Pad v1.0.11 (build 11)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)\n- fix: use AIProvider.openai enum case in T3ModelPickerPopover (8c1feb8)",
-      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.11/T3Pad-unsigned.ipa",
-      "size": 5782684,
+      "version": "1.0.12",
+      "versionDate": "2026-12-16T05:53:50Z",
+      "versionDescription": "## T3Pad v1.0.12 (build 12)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)",
+      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.12/T3Pad-unsigned.ipa",
+      "size": 5792905,
       "versions": [
+        {
+          "version": "1.0.12",
+          "buildVersion": "12",
+          "date": "2026-12-16T05:53:50Z",
+          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.12/T3Pad-unsigned.ipa",
+          "size": 5792905,
+          "minOSVersion": "26.0",
+          "versionDescription": "## T3Pad v1.0.12 (build 12)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)",
+          "localizedDescription": "## T3Pad v1.0.12 (build 12)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)\n- fix(bridge): use silent HTTP MCP transport and CREATE_NO_WINDOW to stop cmd flashing (7febea0)\n- ci: switch workflow runner to macos-15-intel to bypass arm64 queue timeouts (a59991c)"
+        },
         {
           "version": "1.0.11",
           "buildVersion": "11",
