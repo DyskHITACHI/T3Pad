@@ -1,6 +1,21 @@
 import Foundation
 import Observation
 
+struct AgentLiveStep: Identifiable, Codable, Hashable, Sendable {
+    let id: UUID
+    let stepNumber: Int
+    var title: String
+    let startedAt: Date
+    var finishedAt: Date?
+    var succeeded: Bool?
+
+    var isActive: Bool { finishedAt == nil }
+
+    func durationSeconds(at referenceDate: Date = Date()) -> Int {
+        Int(max(0, (finishedAt ?? referenceDate).timeIntervalSince(startedAt)))
+    }
+}
+
 @Observable
 @MainActor
 final class AgentOrchestrator {
@@ -11,6 +26,15 @@ final class AgentOrchestrator {
     var tasks: [AgentTaskItem] = []
     var messages: [ChatMessage] = []
     var isRunning: Bool = false
+    var isPaused: Bool = false
+    var liveStatusText: String = ""
+    var stepHistory: [AgentLiveStep] = []
+    var runStartedAt: Date?
+    var lastCompletedSummary: String?
+    var lastCompletedDurationText: String = ""
+    var lastCompletedStepCount: Int = 0
+    var lastCompletedWasStopped: Bool = false
+    var lastCompletedSucceeded: Bool = true
     var activeTaskID: UUID?
     var lastErrorMessage: String?
     var backgroundProgressFraction: Double = 0
@@ -20,7 +44,83 @@ final class AgentOrchestrator {
     private var queuedTaskIDs: [UUID] = []
     private var activeCheckpoint: ActiveAgentRunCheckpoint?
     private var pauseRequestedForExpiration: Bool = false
+    private var userStopRequested: Bool = false
     private var didRestoreCheckpoint = false
+    private var activeDrainTask: Task<Void, Never>?
+    private var accumulatedPausedSeconds: TimeInterval = 0
+    private var pausedBeganAt: Date?
+
+    var activeBadgeLabel: String {
+        Self.badgeForInstance(activeAccountInstanceID)
+    }
+
+    func elapsedActiveSeconds(at now: Date = Date()) -> Int {
+        guard let runStartedAt else { return 0 }
+        let currentPause = (isPaused ? pausedBeganAt.map { now.timeIntervalSince($0) } : nil) ?? 0
+        let elapsed = now.timeIntervalSince(runStartedAt) - accumulatedPausedSeconds - currentPause
+        return max(0, Int(elapsed.rounded(.down)))
+    }
+
+    func togglePause() {
+        guard isRunning else { return }
+        if isPaused {
+            if let pausedBeganAt {
+                accumulatedPausedSeconds += max(0, Date().timeIntervalSince(pausedBeganAt))
+            }
+            pausedBeganAt = nil
+            isPaused = false
+            liveStatusText = "Wznawianie agenta (\(activeBadgeLabel))…"
+        } else {
+            pausedBeganAt = Date()
+            isPaused = true
+            liveStatusText = "Wstrzymano przez użytkownika…"
+        }
+    }
+
+    func stopCurrentTask() {
+        guard isRunning || isPaused else { return }
+        userStopRequested = true
+        if isPaused, let pausedBeganAt {
+            accumulatedPausedSeconds += max(0, Date().timeIntervalSince(pausedBeganAt))
+        }
+        pausedBeganAt = nil
+        isPaused = false
+        liveStatusText = "Zatrzymywanie agenta…"
+        activeDrainTask?.cancel()
+        Task {
+            await LLMClient.shared.cancelAllActiveRequests()
+        }
+    }
+
+    private func waitIfPausedOrThrowIfCancelled() async throws {
+        if userStopRequested || Task.isCancelled {
+            throw CancellationError()
+        }
+        while isPaused {
+            if userStopRequested || Task.isCancelled {
+                throw CancellationError()
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        if userStopRequested || Task.isCancelled {
+            throw CancellationError()
+        }
+    }
+
+    private static func badgeForInstance(_ instanceID: String) -> String {
+        switch instanceID {
+        case "antigravity": return "AN"
+        case "antigravity_2": return "A2"
+        case "antigravity_3": return "A3"
+        case "codex": return "CO"
+        case "codex_2": return "C2"
+        case "claudeAgent": return "Claude"
+        default:
+            if instanceID.hasPrefix("codex") { return "CO" }
+            if instanceID.hasPrefix("claude") { return "Claude" }
+            return "A2"
+        }
+    }
 
     init() {
         messages = [
@@ -57,7 +157,9 @@ final class AgentOrchestrator {
                 timestamp: Date(),
                 toolName: nil
             ))
-            await drainQueue(workspace: workspace, catalog: catalog)
+            activeDrainTask = Task {
+                await drainQueue(workspace: workspace, catalog: catalog)
+            }
         }
     }
 
@@ -99,10 +201,16 @@ final class AgentOrchestrator {
             toolName: nil
         ))
 
-        Task {
-            await persistCheckpoint(activeCheckpoint: activeCheckpoint)
-            if !isRunning {
-                await drainQueue(workspace: workspace, catalog: catalog)
+        if isRunning {
+            Task {
+                await persistCheckpoint(activeCheckpoint: activeCheckpoint)
+            }
+        } else {
+            activeDrainTask = Task {
+                await persistCheckpoint(activeCheckpoint: activeCheckpoint)
+                if !isRunning {
+                    await drainQueue(workspace: workspace, catalog: catalog)
+                }
             }
         }
     }
@@ -134,11 +242,18 @@ final class AgentOrchestrator {
 
     private func drainQueue(workspace: WorkspaceManager, catalog: ModelCatalogService) async {
         isRunning = true
+        isPaused = false
+        userStopRequested = false
         pauseRequestedForExpiration = false
+        CompletionNotificationService.shared.beginBackgroundGraceTask(reason: "T3Pad-Agent-Queue")
         defer {
             isRunning = false
+            isPaused = false
+            pausedBeganAt = nil
             activeTaskID = nil
             hasPendingResumableCheckpoint = false
+            activeDrainTask = nil
+            CompletionNotificationService.shared.endBackgroundGraceTask()
         }
 
         if let checkpoint = activeCheckpoint {
@@ -152,10 +267,13 @@ final class AgentOrchestrator {
         }
 
         while !queuedTaskIDs.isEmpty {
-            if pauseRequestedForExpiration { break }
+            if pauseRequestedForExpiration || userStopRequested || Task.isCancelled { break }
             let nextID = queuedTaskIDs.removeFirst()
             await persistCheckpoint(activeCheckpoint: nil)
             await executeTask(taskID: nextID, workspace: workspace, catalog: catalog, resumingFrom: nil)
+        }
+        if userStopRequested {
+            queuedTaskIDs.removeAll()
         }
     }
 
@@ -178,6 +296,16 @@ final class AgentOrchestrator {
         }
 
         activeTaskID = taskID
+        isPaused = false
+        pausedBeganAt = nil
+        accumulatedPausedSeconds = 0
+        runStartedAt = Date()
+        stepHistory = []
+        lastCompletedSummary = nil
+        lastCompletedWasStopped = false
+        lastCompletedSucceeded = true
+        liveStatusText = "Łączy z \(Self.badgeForInstance(activeAccountInstanceID))…"
+
         tasks[idx].status = .inProgress
         tasks[idx].updatedAt = Date()
         tasks[idx].summary = checkpoint == nil
@@ -287,7 +415,7 @@ final class AgentOrchestrator {
 
         do {
             for iteration in startIteration..<maxIterations {
-                if pauseRequestedForExpiration || Task.isCancelled {
+                if pauseRequestedForExpiration && !userStopRequested {
                     let pausedCheckpoint = ActiveAgentRunCheckpoint(
                         taskID: taskID,
                         projectID: activeProject.id,
@@ -307,6 +435,21 @@ final class AgentOrchestrator {
                     return
                 }
 
+                try await waitIfPausedOrThrowIfCancelled()
+
+                let badge = Self.badgeForInstance(currentAccountInstance)
+                liveStatusText = "Łączy z \(badge) (\(currentModel))…"
+                let modelStepNumber = stepHistory.count + 1
+                let modelStepID = UUID()
+                stepHistory.append(AgentLiveStep(
+                    id: modelStepID,
+                    stepNumber: modelStepNumber,
+                    title: "Myśli (\(selectedThinkingLevel.rawValue)) • \(badge) (\(currentModel))",
+                    startedAt: Date(),
+                    finishedAt: nil,
+                    succeeded: nil
+                ))
+
                 await BackgroundExecutionCoordinator.shared.updateProgress(
                     kind: .agentTask,
                     completed: Int64(iteration),
@@ -314,6 +457,7 @@ final class AgentOrchestrator {
                     description: "Krok \(iteration + 1)/\(maxIterations)"
                 )
                 backgroundProgressFraction = Double(iteration + 1) / Double(maxIterations)
+                liveStatusText = "Myśli (\(selectedThinkingLevel.rawValue)) • \(badge)…"
 
                 let stepResult = try await runStepWithFailover(
                     provider: &currentProvider,
@@ -328,6 +472,22 @@ final class AgentOrchestrator {
                     turns: turns,
                     catalog: catalog
                 )
+
+                if let sIdx = stepHistory.firstIndex(where: { $0.id == modelStepID }) {
+                    stepHistory[sIdx].finishedAt = Date()
+                    stepHistory[sIdx].succeeded = true
+                }
+                if let usage = stepResult.tokenUsage {
+                    TokenUsageStore.shared.recordLocalUsage(
+                        driverKind: activeAccountDriverKind(currentAccountInstance),
+                        accountBadge: Self.badgeForInstance(currentAccountInstance),
+                        model: currentModel,
+                        usage: usage,
+                        sessionID: taskID
+                    )
+                }
+
+                try await waitIfPausedOrThrowIfCancelled()
 
                 if stepResult.toolCalls.isEmpty {
                     let finalAnswer = stepResult.assistantText.isEmpty
@@ -353,10 +513,24 @@ final class AgentOrchestrator {
                     await persistCheckpoint(activeCheckpoint: nil)
                     await workspace.refreshFiles()
                     backgroundProgressFraction = 1.0
-                    LocalNotificationService.shared.notifyThinkingRunCompleted(
+
+                    let totalDuration = elapsedActiveSeconds()
+                    let durationLabel = CompletionNotificationService.formatDuration(totalDuration)
+                    let totalSteps = stepHistory.count
+                    lastCompletedDurationText = durationLabel
+                    lastCompletedStepCount = totalSteps
+                    lastCompletedWasStopped = false
+                    lastCompletedSucceeded = true
+                    lastCompletedSummary = "Ukończono w \(durationLabel) • \(totalSteps) \(totalSteps == 1 ? "krok" : (totalSteps < 5 ? "kroki" : "kroków"))"
+                    liveStatusText = ""
+
+                    CompletionNotificationService.shared.notifyAgentRunCompleted(
                         title: taskTitle,
                         modelName: currentModel,
-                        thinkingLevel: selectedThinkingLevel
+                        durationSeconds: totalDuration,
+                        stepCount: totalSteps,
+                        succeeded: true,
+                        wasStopped: false
                     )
                     await BackgroundExecutionCoordinator.shared.completeContinuedTask(kind: .agentTask, success: true)
                     return
@@ -372,11 +546,30 @@ final class AgentOrchestrator {
 
                 var outputs: [LLMToolOutput] = []
                 for call in stepResult.toolCalls {
+                    try await waitIfPausedOrThrowIfCancelled()
+
+                    let toolStatus = Self.describeToolCallStatus(name: call.name, argumentsJSON: call.argumentsJSON)
+                    liveStatusText = toolStatus
+                    let toolStepID = UUID()
+                    stepHistory.append(AgentLiveStep(
+                        id: toolStepID,
+                        stepNumber: stepHistory.count + 1,
+                        title: toolStatus,
+                        startedAt: Date(),
+                        finishedAt: nil,
+                        succeeded: nil
+                    ))
+
                     let execution = await executeSingleTool(
                         call: call,
                         projectRoot: projectRoot,
                         workspace: workspace
                     )
+
+                    if let sIdx = stepHistory.firstIndex(where: { $0.id == toolStepID }) {
+                        stepHistory[sIdx].finishedAt = Date()
+                        stepHistory[sIdx].succeeded = execution.succeeded
+                    }
 
                     if let diff = execution.diff {
                         if let existingIdx = collectedDiffs.firstIndex(where: { $0.relativePath == diff.relativePath }) {
@@ -451,27 +644,129 @@ final class AgentOrchestrator {
                 tasks[currentIdx].status = collectedDiffs.isEmpty ? .completed : .diffReady
                 tasks[currentIdx].updatedAt = Date()
             }
+            let totalDuration = elapsedActiveSeconds()
+            let durationLabel = CompletionNotificationService.formatDuration(totalDuration)
+            let totalSteps = stepHistory.count
+            lastCompletedDurationText = durationLabel
+            lastCompletedStepCount = totalSteps
+            lastCompletedWasStopped = false
+            lastCompletedSucceeded = true
+            lastCompletedSummary = "Ukończono w \(durationLabel) • \(totalSteps) kroków"
+            liveStatusText = ""
+            CompletionNotificationService.shared.notifyAgentRunCompleted(
+                title: taskTitle,
+                modelName: currentModel,
+                durationSeconds: totalDuration,
+                stepCount: totalSteps,
+                succeeded: true,
+                wasStopped: false
+            )
             await AgentCheckpointStore.shared.clearTaskCheckpoint(taskID: taskID)
             await persistCheckpoint(activeCheckpoint: nil)
             await workspace.refreshFiles()
             await BackgroundExecutionCoordinator.shared.completeContinuedTask(kind: .agentTask, success: true)
         } catch {
-            let msg = error.localizedDescription
-            lastErrorMessage = msg
-            if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
-                tasks[currentIdx].status = .failed
-                tasks[currentIdx].summary = msg
-                tasks[currentIdx].updatedAt = Date()
+            let nsErr = error as NSError
+            let isUserCancel = userStopRequested || error is CancellationError || (nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled)
+            let totalDuration = elapsedActiveSeconds()
+            let durationLabel = CompletionNotificationService.formatDuration(totalDuration)
+            let totalSteps = stepHistory.count
+
+            for idx in stepHistory.indices where stepHistory[idx].isActive {
+                stepHistory[idx].finishedAt = Date()
+                stepHistory[idx].succeeded = false
             }
-            messages.append(ChatMessage(
-                id: UUID(),
-                role: .system,
-                content: "Błąd agenta: \(msg)",
-                timestamp: Date(),
-                toolName: nil
-            ))
+
+            if isUserCancel {
+                let stopMsg = "Zadanie zatrzymane przez użytkownika po \(durationLabel)."
+                lastErrorMessage = nil
+                lastCompletedDurationText = durationLabel
+                lastCompletedStepCount = totalSteps
+                lastCompletedWasStopped = true
+                lastCompletedSucceeded = false
+                lastCompletedSummary = "Zatrzymano po \(durationLabel) • \(totalSteps) kroków"
+                liveStatusText = ""
+                if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+                    tasks[currentIdx].status = .completed
+                    tasks[currentIdx].summary = stopMsg
+                    tasks[currentIdx].touchedFiles = touchedFiles.sorted()
+                    tasks[currentIdx].diffs = collectedDiffs
+                    tasks[currentIdx].updatedAt = Date()
+                }
+                messages.append(ChatMessage(
+                    id: UUID(),
+                    role: .system,
+                    content: stopMsg,
+                    timestamp: Date(),
+                    toolName: nil
+                ))
+                CompletionNotificationService.shared.notifyAgentRunCompleted(
+                    title: taskTitle,
+                    modelName: currentModel,
+                    durationSeconds: totalDuration,
+                    stepCount: totalSteps,
+                    succeeded: false,
+                    wasStopped: true
+                )
+            } else {
+                let msg = error.localizedDescription
+                lastErrorMessage = msg
+                lastCompletedDurationText = durationLabel
+                lastCompletedStepCount = totalSteps
+                lastCompletedWasStopped = false
+                lastCompletedSucceeded = false
+                lastCompletedSummary = "Błąd po \(durationLabel) • \(totalSteps) kroków"
+                liveStatusText = ""
+                if let currentIdx = tasks.firstIndex(where: { $0.id == taskID }) {
+                    tasks[currentIdx].status = .failed
+                    tasks[currentIdx].summary = msg
+                    tasks[currentIdx].updatedAt = Date()
+                }
+                messages.append(ChatMessage(
+                    id: UUID(),
+                    role: .system,
+                    content: "Błąd agenta: \(msg)",
+                    timestamp: Date(),
+                    toolName: nil
+                ))
+                CompletionNotificationService.shared.notifyAgentRunCompleted(
+                    title: taskTitle,
+                    modelName: currentModel,
+                    durationSeconds: totalDuration,
+                    stepCount: totalSteps,
+                    succeeded: false,
+                    wasStopped: false
+                )
+            }
             await persistCheckpoint(activeCheckpoint: nil)
             await BackgroundExecutionCoordinator.shared.completeContinuedTask(kind: .agentTask, success: false)
+        }
+    }
+
+    private static func describeToolCallStatus(name: String, argumentsJSON: String) -> String {
+        let data = Data(argumentsJSON.utf8)
+        let args = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        let path = (args["path"] as? String) ?? (args["subdirectory"] as? String) ?? ""
+        let shortName = path.split(separator: "/").last.map(String.init) ?? path
+
+        switch name {
+        case "list_files":
+            return shortName.isEmpty ? "Skanuje strukturę plików…" : "Przegląda katalog \(shortName)…"
+        case "read_file":
+            return shortName.isEmpty ? "Czyta plik projektu…" : "Czyta \(shortName)…"
+        case "write_file", "patch_file":
+            return shortName.isEmpty ? "Zapisuje zmiany…" : "Zapisuje zmiany w \(shortName)…"
+        case "delete_file":
+            return shortName.isEmpty ? "Usuwa plik…" : "Usuwa \(shortName)…"
+        case "search_text":
+            let query = (args["query"] as? String) ?? ""
+            return query.isEmpty ? "Przeszukuje kod źródłowy…" : "Szuka „\(query.prefix(24))”…"
+        case "fetch_web_asset":
+            return "Pobiera zasób sieciowy…"
+        case "github_commit_and_push":
+            return "Wypycha commit na GitHub…"
+        default:
+            return "Wykonuje \(name)…"
         }
     }
 

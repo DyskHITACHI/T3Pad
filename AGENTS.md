@@ -8,7 +8,7 @@ These rules apply automatically to every future session and task in this reposit
 
 2. ***Weryfikacja kodu i zachowanie domyślnych mechanizmów przed commitem:***
    - Sprawdź spójność typów, pełną zgodność z **Swift 6 Strict Concurrency** (`@MainActor`, `Sendable`, `actor`, brak przestarzłych API iPadOS 27), obsługę `thoughtSignature` (`skip_thought_signature_validator`) dla narzędzi Antigravity/Gemini, obsługę OAuth `iPad Direct` (`OAuthSessionService` + `chatgpt.com/backend-api/codex/responses` + `cloudcode-pa.googleapis.com`), `KeychainStore` oraz uruchom testy (`python scripts/verify_t3pad.py` i `node Tests/esbuild_preview_test.mjs`).
-   - Zachowaj wdrożone domyślnie: `ModelCatalogService` (auto-sync + `model_catalog_cache.json`), HTTP 429/503 Auto-Failover, limit 500 KB `MemoryGuard`, `BGContinuedProcessingTask` i checkpointy.
+   - Zachowaj wdrożone domyślnie: `ModelCatalogService` (auto-sync + `model_catalog_cache.json`), HTTP 429/503 Auto-Failover, limit 500 KB `MemoryGuard`, `BGContinuedProcessingTask`, checkpointy, `LiveAgentStatusBar` + `CompletionNotificationService` (`.timeSensitive`), `RemoteDesktopView` (`Pulpit PC`), `WindowsSandboxView` (`Windows` v86 offline) oraz 3-trybowe `UsageView` + `TokenUsageStore` (Gist + iCloud).
 
 3. ***Automatyczna aktualizacja kroniki projektu i GitHub po każdej zmianie:***
    - Po każdej nowej funkcji, poprawce lub refaktoryzacją agent **MUSI** dopisać czytelny opis zmian w `PROJECT_CONTEXT.md`, `CHANGELOG.md`, `README.md` (polska lista funkcji), `AGENTS.md` i `CLAUDE.md`.

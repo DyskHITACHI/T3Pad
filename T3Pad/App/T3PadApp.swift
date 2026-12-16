@@ -30,7 +30,7 @@ struct T3PadApp: App {
             .task {
                 localServer.start(preferredPort: 8080)
                 localServer.updateSnapshot(from: workspace)
-                await LocalNotificationService.shared.requestPermissionIfNeeded()
+                await CompletionNotificationService.shared.configureAndRequestPermission()
                 await bridge.restoreAndStartPolling()
                 await modelCatalog.syncAllConfiguredProvidersIfStale()
                 await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
@@ -48,6 +48,8 @@ struct T3PadApp: App {
                         await modelCatalog.syncAllConfiguredProvidersIfStale()
                         await agent.restoreCheckpointIfNeeded(workspace: workspace, catalog: modelCatalog)
                     }
+                } else if newPhase == .background, agent.isRunning {
+                    CompletionNotificationService.shared.beginBackgroundGraceTask(reason: "T3Pad-Background-Agent")
                 }
             }
         }

@@ -52,13 +52,23 @@ final class BackgroundTransferSession: NSObject, URLSessionDataDelegate, URLSess
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
         config.waitsForConnectivity = true
-        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForRequest = 300
         config.timeoutIntervalForResource = 60 * 30
         self.session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }
 
     func ensureInitialized() {
         _ = session
+    }
+
+    func cancelAllActiveDataTasks() {
+        let activeIDs = lock.withLock { Set(dataContinuations.keys) }
+        guard !activeIDs.isEmpty else { return }
+        session.getAllTasks { tasks in
+            for task in tasks where activeIDs.contains(task.taskIdentifier) {
+                task.cancel()
+            }
+        }
     }
 
     /// Executes an HTTP request (optionally with body) via the out-of-process background `URLSession` daemon.

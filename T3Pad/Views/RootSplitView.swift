@@ -78,15 +78,29 @@ struct RootSplitView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .principal) {
                     Picker("Tryb obszaru roboczego", selection: $selectedTab) {
-                        ForEach(WorkspaceTab.allCases) { tab in
+                        ForEach(WorkspaceTab.segmentedTabs) { tab in
                             Label(tab.rawValue, systemImage: tab.systemImage).tag(tab)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 720)
+                    .frame(maxWidth: 700)
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(.snappy) { selectedTab = .remoteDesktop }
+                    } label: {
+                        Label("Pulpit PC", systemImage: "desktopcomputer")
+                    }
+                    .tint(selectedTab == .remoteDesktop ? T3Theme.accentPurple : nil)
+
+                    Button {
+                        withAnimation(.snappy) { selectedTab = .windowsSandbox }
+                    } label: {
+                        Label("Windows", systemImage: "macwindow")
+                    }
+                    .tint(selectedTab == .windowsSandbox ? T3Theme.accentBlue : nil)
+
                     // Restore edge pills for collapsed panels
                     if selectedTab == .codeAndAI && layoutMode == .chatOnly {
                         Button {
@@ -243,6 +257,10 @@ struct RootSplitView: View {
                 workspace: workspace,
                 downloadManager: downloadManager
             )
+        case .remoteDesktop:
+            RemoteDesktopView()
+        case .windowsSandbox:
+            WindowsSandboxView()
         }
     }
 
