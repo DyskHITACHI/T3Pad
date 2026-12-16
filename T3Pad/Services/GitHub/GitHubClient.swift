@@ -372,6 +372,12 @@ actor GitHubClient {
         return lines.joined(separator: "\n")
     }
 
+    func updateRepositoryAbout(owner: String, repo: String, description: String, token: String) async throws {
+        let url = URL(string: "\(baseURL)/repos/\(owner)/\(repo)")!
+        let body = try JSONSerialization.data(withJSONObject: ["description": description])
+        _ = try await request(url: url, method: "PATCH", token: token, body: body)
+    }
+
     // MARK: - HTTP Helper
 
     private func request(

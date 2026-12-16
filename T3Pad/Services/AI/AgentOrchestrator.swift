@@ -249,12 +249,24 @@ final class AgentOrchestrator {
             return
         }
 
+        var repoMemorySections: [String] = []
+        for memoryFile in ["AGENTS.md", "CLAUDE.md", "PROJECT_CONTEXT.md"] {
+            if let text = try? await workspace.fileActor.readRawTextForEditor(projectRoot: projectRoot, relativePath: memoryFile),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let bounded = String(text.prefix(12_000))
+                repoMemorySections.append("### \(memoryFile)\n\(bounded)")
+            }
+        }
+        let repoMemoryAppendix = repoMemorySections.isEmpty
+            ? ""
+            : "\n\n=== PAMIĘĆ REPOZYTORIUM I OBOWIĄZKOWE REGUŁY PROJEKTU ===\n" + repoMemorySections.joined(separator: "\n\n")
+
         let systemPrompt = """
         Jesteś starszym inżynierem T3 Code działającym lokalnie w aplikacji T3Pad na iPadzie (A16, 6 GB RAM, iPadOS 27).
-        Pracujesz bezpośrednio na folderze projektu. Używaj wyłącznie dostępnych narzędzi plikowych:
-        list_files, read_file (zawsze używaj małych zakresów start_line/end_line), write_file, patch_file, delete_file, search_text, fetch_web_asset.
-        Odpowiadaj zwięźle po polsku. Zanim zmienisz plik, odczytaj go. Gdy zakończysz zmiany, podsumuj zmodyfikowane pliki.
-        """
+        Pracujesz bezpośrednio na folderze projektu. Używaj wyłącznie dostępnych narzędzi plikowych i GitHub:
+        list_files, read_file (zawsze używaj małych zakresów start_line/end_line, ale przed każdą edycją przeczytaj pełny modyfikowany plik), write_file, patch_file, delete_file, search_text, fetch_web_asset, github_commit_and_push.
+        Odpowiadaj zwięźle po polsku. Zanim zmienisz plik, odczytaj cały plik. Gdy zakończysz zmiany w repozytorium GitHub, zaktualizuj kronikę (PROJECT_CONTEXT.md, CHANGELOG.md, README.md) oraz wypchnij zmiany narzędziem github_commit_and_push.
+        """ + repoMemoryAppendix
 
         var turns = checkpoint?.turns ?? [
             LLMConversationTurn(role: .user, text: tasks[idx].prompt, toolCalls: [], toolOutputs: [])
@@ -354,7 +366,8 @@ final class AgentOrchestrator {
                     role: .assistant,
                     text: stepResult.assistantText,
                     toolCalls: stepResult.toolCalls,
-                    toolOutputs: []
+                    toolOutputs: [],
+                    thoughtParts: stepResult.thoughtParts
                 ))
 
                 var outputs: [LLMToolOutput] = []
@@ -657,6 +670,31 @@ final class AgentOrchestrator {
                     workspace.bumpRevision()
                 }
                 return (result, nil, true)
+
+            case "github_commit_and_push":
+                let message = (args["commit_message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let finalMsg = message.isEmpty ? "chore: update project from T3Pad" : message
+                let token = await KeychainStore.shared.loadSecret(for: KeychainStore.githubTokenKey) ?? ""
+                guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return ("Błąd github_commit_and_push: brak GitHub PAT w Ustawieniach (Keychain).", nil, false)
+                }
+                let owner = workspace.activeProject?.githubOwner ?? "DyskHITACHI"
+                let repo = workspace.activeProject?.githubRepo ?? "T3Pad"
+                let branch = workspace.activeProject?.githubBranch ?? "main"
+                let sha = try await GitHubClient.shared.commitAndPushChanges(
+                    owner: owner,
+                    repo: repo,
+                    branch: branch,
+                    commitMessage: finalMsg,
+                    token: token,
+                    projectRoot: projectRoot,
+                    fileActor: workspace.fileActor
+                )
+                if let newDesc = args["repo_description"] as? String, !newDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    try? await GitHubClient.shared.updateRepositoryAbout(owner: owner, repo: repo, description: newDesc, token: token)
+                }
+                await workspace.refreshFiles()
+                return ("Wypchnięto commit \(sha.prefix(7)) do \(owner)/\(repo) (\(branch)).", nil, true)
 
             default:
                 return ("Nieznane narzędzie: \(call.name)", nil, false)

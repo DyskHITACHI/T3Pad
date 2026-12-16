@@ -1,7 +1,8 @@
-# T3Pad — Claude Code & Agent Standing Instructions
+# T3Pad — Claude Code, iPad Agent & Standing Instructions
 
-Follow `AGENTS.md` on every task in this repository without needing extra reminders:
+Follow `AGENTS.md` and `PROJECT_CONTEXT.md` on every task in this repository (`DyskHITACHI/T3Pad`) without needing extra reminders:
 
-1. **Weryfikacja kodu przed commitem:** Sprawdź spójność typów, Swift 6 Strict Concurrency (`@MainActor`, `Sendable`, `actor`), obsługę błędów sieciowych / `KeychainStore` (w tym `ModelCatalogService` auto-sync, cache offline i `HTTP 429/503` Auto-Failover) oraz uruchom `python scripts/verify_t3pad.py` + `node Tests/esbuild_preview_test.mjs`.
-2. **Automatyczna aktualizacja GitHuba:** Zaktualizuj `README.md`, `CHANGELOG.md`, opis repozytorium (GitHub About / description) oraz Release notes najnowszego wydania (wraz z `source.json`), jasno opisując każdą nową funkcję i poprawkę.
-3. **Kontrola wdrożenia CI i Desktop `.ipa`:** Wypchnij zmiany na `origin main`, monitoruj `.github/workflows/build-ipa.yml` do `completed / success`, zweryfikuj `T3Pad-unsigned.ipa` i `source.json`, a następnie pobierz świeży `T3Pad-unsigned.ipa` na Pulpit Windows (`$env:USERPROFILE\Desktop\T3Pad-unsigned.ipa`).
+1. **Zawsze odczytaj cały plik przed edycją:** Zanim zmodyfikujesz dowolny plik na iPadzie lub PC, przeczytaj go w całości (`read_file`), aby zachować istniejące funkcje i Swift 6 Strict Concurrency.
+2. **Weryfikacja i zachowanie domyślnych mechanizmów:** Zachowuj `iPad Direct` OAuth (`OAuthSessionService`, `thoughtSignature` + `skip_thought_signature_validator` w `LLMClient`, `chatgpt.com/backend-api/codex/responses`), `ModelCatalogService` (auto-sync + cache offline) i `Auto-Failover`; na PC przed commitem uruchom `python scripts/verify_t3pad.py` + `node Tests/esbuild_preview_test.mjs`.
+3. **Automatyczna aktualizacja kroniki i GitHuba po każdej zmianie:** Zaktualizuj `PROJECT_CONTEXT.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md` i `CLAUDE.md`, wykonaj commit i push na `origin/main` (na iPadzie narzędziem `github_commit_and_push`) oraz zaktualizuj opis repozytorium (`About`) i `Release notes`.
+4. **Kontrola wdrożenia CI i Desktop `.ipa` (PC):** Monitoruj `.github/workflows/build-ipa.yml` do `completed / success`, zweryfikuj `T3Pad-unsigned.ipa` + `source.json` i pobierz świeży `T3Pad-unsigned.ipa` na Pulpit Windows (`$env:USERPROFILE\Desktop\T3Pad-unsigned.ipa`).

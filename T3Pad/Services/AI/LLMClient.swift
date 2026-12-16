@@ -27,10 +27,23 @@ enum LLMClientError: LocalizedError, Sendable {
     }
 }
 
+struct LLMThoughtPart: Codable, Sendable {
+    let text: String
+    let thoughtSignature: String?
+}
+
 struct LLMToolCall: Codable, Sendable {
     let id: String
     let name: String
     let argumentsJSON: String
+    let thoughtSignature: String?
+
+    init(id: String, name: String, argumentsJSON: String, thoughtSignature: String? = nil) {
+        self.id = id
+        self.name = name
+        self.argumentsJSON = argumentsJSON
+        self.thoughtSignature = thoughtSignature
+    }
 }
 
 struct LLMToolOutput: Codable, Sendable {
@@ -49,11 +62,33 @@ struct LLMConversationTurn: Codable, Sendable {
     let text: String
     let toolCalls: [LLMToolCall]
     let toolOutputs: [LLMToolOutput]
+    let thoughtParts: [LLMThoughtPart]?
+
+    init(
+        role: Role,
+        text: String,
+        toolCalls: [LLMToolCall],
+        toolOutputs: [LLMToolOutput],
+        thoughtParts: [LLMThoughtPart]? = nil
+    ) {
+        self.role = role
+        self.text = text
+        self.toolCalls = toolCalls
+        self.toolOutputs = toolOutputs
+        self.thoughtParts = thoughtParts
+    }
 }
 
 struct LLMStepResponse: Sendable {
     let assistantText: String
     let toolCalls: [LLMToolCall]
+    let thoughtParts: [LLMThoughtPart]
+
+    init(assistantText: String, toolCalls: [LLMToolCall], thoughtParts: [LLMThoughtPart] = []) {
+        self.assistantText = assistantText
+        self.toolCalls = toolCalls
+        self.thoughtParts = thoughtParts
+    }
 }
 
 actor LLMClient {
@@ -295,6 +330,15 @@ actor LLMClient {
                 "save_path": ToolPropertySchema(type: "string", description: "Optional relative destination path")
             ],
             required: ["url"]
+        ),
+        ToolSchemaDefinition(
+            name: "github_commit_and_push",
+            description: "Commit all modified/added/deleted workspace files and push directly to GitHub (and optionally update repository About description) using Keychain PAT.",
+            properties: [
+                "commit_message": ToolPropertySchema(type: "string", description: "Conventional commit message"),
+                "repo_description": ToolPropertySchema(type: "string", description: "Optional updated GitHub About description")
+            ],
+            required: ["commit_message"]
         )
     ]
 
@@ -323,12 +367,27 @@ actor LLMClient {
                 contents.append(["role": "user", "parts": parts])
             } else if !turn.toolCalls.isEmpty {
                 var parts: [[String: Any]] = []
+                if let thoughts = turn.thoughtParts {
+                    for tp in thoughts {
+                        var tPart: [String: Any] = ["thought": true, "text": tp.text]
+                        if let sig = tp.thoughtSignature, !sig.isEmpty {
+                            tPart["thoughtSignature"] = sig
+                        }
+                        parts.append(tPart)
+                    }
+                }
                 if !turn.text.isEmpty {
                     parts.append(["text": turn.text])
                 }
                 for call in turn.toolCalls {
                     let argsObj = (try? JSONSerialization.jsonObject(with: Data(call.argumentsJSON.utf8)) as? [String: Any]) ?? [:]
-                    parts.append(["functionCall": ["name": call.name, "args": argsObj]])
+                    let sig = (call.thoughtSignature?.isEmpty == false)
+                        ? call.thoughtSignature!
+                        : "skip_thought_signature_validator"
+                    parts.append([
+                        "functionCall": ["name": call.name, "args": argsObj],
+                        "thoughtSignature": sig
+                    ])
                 }
                 contents.append(["role": "model", "parts": parts])
             } else {
@@ -420,8 +479,18 @@ actor LLMClient {
 
         var texts: [String] = []
         var calls: [LLMToolCall] = []
+        var capturedThoughts: [LLMThoughtPart] = []
 
         for part in firstParts {
+            let isThought = (part["thought"] as? Bool) ?? false
+            let partSig = (part["thoughtSignature"] as? String) ?? (part["thought_signature"] as? String)
+
+            if isThought {
+                let tText = part["text"] as? String ?? ""
+                capturedThoughts.append(LLMThoughtPart(text: tText, thoughtSignature: partSig))
+                continue
+            }
+
             if let text = part["text"] as? String {
                 texts.append(text)
             }
@@ -432,12 +501,17 @@ actor LLMClient {
                 calls.append(LLMToolCall(
                     id: UUID().uuidString,
                     name: name,
-                    argumentsJSON: String(decoding: argsData, as: UTF8.self)
+                    argumentsJSON: String(decoding: argsData, as: UTF8.self),
+                    thoughtSignature: partSig
                 ))
             }
         }
 
-        return LLMStepResponse(assistantText: texts.joined(separator: "\n"), toolCalls: calls)
+        return LLMStepResponse(
+            assistantText: texts.joined(separator: "\n"),
+            toolCalls: calls,
+            thoughtParts: capturedThoughts
+        )
     }
 
     private func callOpenAICompatible(
