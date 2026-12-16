@@ -16,7 +16,7 @@ final class AgentOrchestrator {
     var backgroundProgressFraction: Double = 0
     var hasPendingResumableCheckpoint: Bool = false
 
-    private let maxIterations = 12
+    private let maxIterations = 40
     private var queuedTaskIDs: [UUID] = []
     private var activeCheckpoint: ActiveAgentRunCheckpoint?
     private var pauseRequestedForExpiration: Bool = false

@@ -16,30 +16,20 @@
       "tintColor": "#3B7DF5",
       "category": "developer",
       "version": "1.0.15",
-      "versionDate": "2026-12-16T11:14:13Z",
-      "versionDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)\n- chore: verify context and update version pointer to v1.0.13 (89b51fe)\n- chore: verify GitHub token and test push connection (ff88ec1)\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)",
+      "versionDate": "2026-12-16T11:45:00Z",
+      "versionDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- feat: raise agent tool loop limit to 40, set URLSession request/resource timeout to 300s/600s, add hardware keyboard Enter submit with Shift+Enter newline support, bump version to v1.0.15",
       "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.15/T3Pad-unsigned.ipa",
       "size": 5792905,
       "versions": [
         {
           "version": "1.0.15",
           "buildVersion": "15",
-          "date": "2026-12-16T11:14:13Z",
+          "date": "2026-12-16T11:45:00Z",
           "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.15/T3Pad-unsigned.ipa",
           "size": 5792905,
           "minOSVersion": "26.0",
-          "versionDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)\n- chore: verify context and update version pointer to v1.0.13 (89b51fe)\n- chore: verify GitHub token and test push connection (ff88ec1)\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)",
-          "localizedDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)\n- chore: verify context and update version pointer to v1.0.13 (89b51fe)\n- chore: verify GitHub token and test push connection (ff88ec1)\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)"
-        },
-        {
-          "version": "1.0.14",
-          "buildVersion": "14",
-          "date": "2026-12-16T10:55:09Z",
-          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.14/T3Pad-unsigned.ipa",
-          "size": 5792905,
-          "minOSVersion": "26.0",
-          "versionDescription": "## T3Pad v1.0.14 (build 14)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore: verify context and update version pointer to v1.0.13 (89b51fe)\n- chore: verify GitHub token and test push connection (ff88ec1)\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)",
-          "localizedDescription": "## T3Pad v1.0.14 (build 14)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore: verify context and update version pointer to v1.0.13 (89b51fe)\n- chore: verify GitHub token and test push connection (ff88ec1)\n- fix(oauth): preserve thoughtSignature in Antigravity tool loops, add github_commit_and_push, and write PROJECT_CONTEXT chronicle (7aa0e13)\n- fix(oauth): native ChatGPT Codex responses + Cloud Code Antigravity endpoints and Markdown chat bubbles (c6cc7dd)\n- feat: add iPad Direct OAuth execution, + New Project sheet, ordered sidebar, and 3-mode resizable layout (2ad4d25)"
+          "versionDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- feat: raise agent tool loop limit to 40, set URLSession request/resource timeout to 300s/600s, add hardware keyboard Enter submit with Shift+Enter newline support, bump version to v1.0.15",
+          "localizedDescription": "## T3Pad v1.0.15 (build 15)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- feat: raise agent tool loop limit to 40, set URLSession request/resource timeout to 300s/600s, add hardware keyboard Enter submit with Shift+Enter newline support, bump version to v1.0.15"
         },
         {
           "version": "1.0.13",
