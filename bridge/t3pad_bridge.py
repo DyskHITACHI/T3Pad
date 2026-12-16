@@ -595,6 +595,59 @@ def aggregate_usage(userdata_dir: Path, days: int = 7, provider_filter: str = "a
     }
 
 
+def push_usage_snapshot_to_github_gist(userdata_dir: Path, github_pat: str, gist_id: str | None = None) -> str | None:
+    """Publishes the latest PC `t3code` usage snapshot to a private GitHub Gist (`t3pad-usage-sync.json`) for off-LAN iPad access."""
+    token = (github_pat or "").strip()
+    if not token:
+        return None
+    snapshot = aggregate_usage(userdata_dir, days=30, provider_filter="all")
+    bundle = {
+        "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "pcHostName": socket.gethostname(),
+        "pcSnapshot": snapshot,
+    }
+    content = json.dumps(bundle, ensure_ascii=False, indent=2)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "T3Pad-Bridge/2.0",
+        "Content-Type": "application/json",
+    }
+    if not gist_id:
+        list_req = urllib.request.Request("https://api.github.com/gists?per_page=50", headers=headers)
+        try:
+            with urllib.request.urlopen(list_req, timeout=10) as resp:
+                for g in json.loads(resp.read().decode("utf-8")):
+                    if "t3pad-usage-sync.json" in (g.get("files") or {}):
+                        gist_id = g.get("id")
+                        break
+        except Exception:
+            gist_id = None
+
+    if gist_id:
+        req = urllib.request.Request(
+            f"https://api.github.com/gists/{gist_id}",
+            data=json.dumps({"files": {"t3pad-usage-sync.json": {"content": content}}}).encode("utf-8"),
+            method="PATCH",
+            headers=headers,
+        )
+    else:
+        req = urllib.request.Request(
+            "https://api.github.com/gists",
+            data=json.dumps({
+                "description": "T3Pad Private Usage Sync (PC + iPad Direct)",
+                "public": False,
+                "files": {"t3pad-usage-sync.json": {"content": content}},
+            }).encode("utf-8"),
+            method="POST",
+            headers=headers,
+        )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        res_obj = json.loads(resp.read().decode("utf-8"))
+        return res_obj.get("id")
+
+
 def resolve_project_root(userdata_dir: Path, project_id: str) -> Path | None:
     projects, _ = query_projects_and_threads(userdata_dir)
     for p in projects:
@@ -769,7 +822,14 @@ def make_handler(userdata_dir: Path, auth_state: dict[str, str]):
             elif path == "/api/usage":
                 days = int((qs.get("days") or ["7"])[0])
                 prov = (qs.get("provider") or ["all"])[0]
-                self._send_json(200, aggregate_usage(userdata_dir, days=days, provider_filter=prov))
+                usage_payload = aggregate_usage(userdata_dir, days=days, provider_filter=prov)
+                pat = os.environ.get("T3PAD_GITHUB_PAT", "")
+                if pat:
+                    try:
+                        push_usage_snapshot_to_github_gist(userdata_dir, pat)
+                    except Exception:
+                        pass
+                self._send_json(200, usage_payload)
             elif path.startswith("/api/projects/") and path.endswith("/files"):
                 pid = path.split("/")[3]
                 rel_dir = (qs.get("path") or [""])[0]

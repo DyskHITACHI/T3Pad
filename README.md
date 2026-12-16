@@ -22,8 +22,14 @@ Natywny, lokalny workspace AI **T3 Code** zaprojektowany specjalnie dla **iPad 1
   - 1-kliknięciowy przełącznik kont w pasku kompozytora oraz dwukierunkowa synchronizacja plików i wątków z wysuwaną szufladą `Git Diff`.
 - **Pełny selektor modeli i Thinking Level:**
   - Szyna kont (`⭐`, `ALL`, `CO`, `C2`, `Claude`, `AN`, `A2`, `A3`), wyszukiwarka modeli ze skrótami, pełny katalog (`Gemini 4 Hydrogen`, `Gemini 4 Neon`, `gpt-6-luna`, Codex, Claude) oraz kolumna `Thinking Level` (`Low`, `Medium`, `High`, `Extra`).
-- **Dashboard Usage i ciemny motyw:**
-  - Zakładka analityczna `Usage` z filtrami czasu, trybami `Cost` / `Tokens` / `Limits`, wykresem dziennym i tabelą `Breakdown`. Ciemny motyw `#16141F` / `#1E1B29` (`T3Theme`) i powiadomienia iPadOS z dźwiękiem dla runów `High` / `Extra`.
+- **Dashboard Usage i ciemny motyw (3 środowiska + Cloud Sync):**
+  - Rozbudowana zakładka `Usage` w stylu desktopowego `t3code` z 3 środowiskami: **`PC (t3code)`**, **`Tylko iPad (iPad Direct)`** (lokalne zużycie zliczane na żywo z API) oraz **`Łącznie + Limity`** (suma PC + iPad i podgląd limitów kont `AN`, `A2`, `A3`, `CO`, `C2`, `Claude`).
+  - Automatyczna synchronizacja poza domem (gdy PC jest wyłączony) przez prywatny GitHub Gist (`t3pad-usage-sync.json`) i iCloud KVS, z filtrami (`Past 24h`, `7 days`, `30 days`, `90 days`), wykresem dziennym, kartami `Totals` i tabelą `Breakdown`.
+- **Pasek statusu agenta na żywo (`LiveAgentStatusBar`), Pauza / Wznów i Zakończ:**
+  - Przypięty nad pigułkami kont szklany pasek z zegarem odliczającym sekundy na żywo, listą wykonanych kroków z czasami, wstrzymywaniem pętli bez utraty kontekstu, natychmiastowym zatrzymaniem żądań HTTP/tasków oraz powiadomieniami `.timeSensitive` po zakończeniu.
+- **Pulpit PC (`desktopcomputer`) i lokalny Windows Sandbox (`macwindow`):**
+  - **`Pulpit PC`**: natywny mostek ekranu i sterowania dotykowego (`WebSocket` / `HTTP Snapshot` przez `scripts/pc_remote_desktop_server.py`) z pinch-to-zoom, kliknięciami/przewijaniem/drag&drop, klawiaturą, skrótami Windows oraz zapasowym trybem `noVNC Web`.
+  - **`Windows`**: lokalny emulator x86 offline na iPadzie w oparciu o `v86` WebAssembly (`Application Support/v86`), z doborem RAM `64–512 MB`, presetami (`KolibriOS`, `FreeDOS`, `Windows 95 / 98`), importem własnych `.img`/`.iso`, folderem wymiany `V86Exchange`, klawiszami systemowymi (`Ctrl+Alt+Del`, `Win`, `F1–F12`) oraz podglądem `Windows VM (noVNC)`.
 - **Lokalny system plików i integracja z aplikacją Pliki (`Files`):**
   - Katalog `Documents/Workspaces` bezpośrednio w aplikacji Pliki i przez USB-C. Import plików i wideo przez `PhotosPicker`.
 - **Wielodostawcze AI (Auto-Sync & Auto-Failover):**

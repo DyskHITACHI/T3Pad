@@ -591,6 +591,62 @@ class T3PadSimulationTests(unittest.TestCase):
         self.assertIn("github_commit_and_push", context_doc)
         self.assertIn("thoughtSignature", context_doc)
 
+    def test_10_live_status_remote_desktop_v86_and_usage_audit(self):
+        # 1. LiveAgentStatusBar + Pause/Resume/Stop + Notifications
+        status_bar = (T3PAD_DIR / "Views" / "LiveAgentStatusBar.swift").read_text("utf-8")
+        self.assertIn("TimelineView(.periodic", status_bar)
+        self.assertIn("togglePause()", status_bar)
+        self.assertIn("stopCurrentTask()", status_bar)
+        self.assertIn("t3LiquidGlassCard", status_bar)
+
+        orch = (T3PAD_DIR / "Services" / "AI" / "AgentOrchestrator.swift").read_text("utf-8")
+        for needle in ("waitIfPausedOrThrowIfCancelled", "stopCurrentTask", "togglePause", "Zadanie zatrzymane przez użytkownika", "TokenUsageStore.shared"):
+            self.assertIn(needle, orch)
+
+        notif = (T3PAD_DIR / "Services" / "Notifications" / "CompletionNotificationService.swift").read_text("utf-8")
+        self.assertIn(".timeSensitive", notif)
+        self.assertIn("nonisolated func userNotificationCenter", notif)
+        self.assertIn("beginBackgroundTask", notif)
+
+        # 2. Pulpit PC + Python Remote Desktop Server
+        rdp_client = (T3PAD_DIR / "Services" / "RemoteDesktop" / "RemoteDesktopClient.swift").read_text("utf-8")
+        self.assertIn("URLSessionWebSocketTask", rdp_client)
+        self.assertIn("/frame.jpg", rdp_client)
+        self.assertIn("sendHotkey", rdp_client)
+
+        rdp_view = (T3PAD_DIR / "Views" / "RemoteDesktopView.swift").read_text("utf-8")
+        self.assertIn("MagnificationGesture", rdp_view)
+        self.assertIn("noVNC Web", rdp_view)
+
+        rdp_py = (REPO_ROOT / "scripts" / "pc_remote_desktop_server.py").read_text("utf-8")
+        self.assertIn("execute_control_event", rdp_py)
+        self.assertIn("capture_jpeg_frame", rdp_py)
+        compile(rdp_py, str(REPO_ROOT / "scripts" / "pc_remote_desktop_server.py"), "exec")
+
+        # 3. Windows v86 Offline Sandbox + Root Toolbar
+        win_view = (T3PAD_DIR / "Views" / "WindowsSandboxView.swift").read_text("utf-8")
+        for needle in ("t3v86", "libv86.js", "v86.wasm", "seabios.bin", "vgabios.bin", "V86Exchange"):
+            self.assertIn(needle, win_view)
+
+        root_view = (T3PAD_DIR / "Views" / "RootSplitView.swift").read_text("utf-8")
+        self.assertIn('"desktopcomputer"', root_view)
+        self.assertIn('"macwindow"', root_view)
+        self.assertIn("RemoteDesktopView()", root_view)
+        self.assertIn("WindowsSandboxView()", root_view)
+
+        # 4. UsageView + TokenUsageStore (3 environments + Gist/iCloud sync)
+        usage_view = (T3PAD_DIR / "Views" / "UsageView.swift").read_text("utf-8")
+        self.assertIn("UsageEnvironmentScope", usage_view)
+        self.assertIn("Limity kont", usage_view)
+
+        usage_store = (T3PAD_DIR / "Services" / "Analytics" / "TokenUsageStore.swift").read_text("utf-8")
+        for needle in ("PC (t3code)", "Tylko iPad (iPad Direct)", "Łącznie + Limity", "t3pad-usage-sync.json", "NSUbiquitousKeyValueStore"):
+            self.assertIn(needle, usage_store)
+
+        bridge_py = (REPO_ROOT / "bridge" / "t3pad_bridge.py").read_text("utf-8")
+        self.assertIn("push_usage_snapshot_to_github_gist", bridge_py)
+        compile(bridge_py, str(REPO_ROOT / "bridge" / "t3pad_bridge.py"), "exec")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

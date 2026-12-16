@@ -286,6 +286,8 @@ struct CodeAndAgentView: View {
 
             Divider().background(T3Theme.border)
 
+            LiveAgentStatusBar(agent: agent)
+
             // Bottom 1-Tap Account Switcher + PC Host / iPad Direct Status Pill + Composer
             VStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {

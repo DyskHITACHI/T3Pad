@@ -13,6 +13,9 @@ struct SettingsSheet: View {
     @State private var githubToken: String = ""
     @State private var bridgeURLInput: String = ""
     @State private var bridgePINInput: String = ""
+    @State private var rdpHostInput: String = ""
+    @State private var rdpPortInput: String = "8790"
+    @State private var rdpTokenInput: String = ""
     @State private var savedBanner: String?
 
     var body: some View {
@@ -91,6 +94,22 @@ struct SettingsSheet: View {
                                 .buttonStyle(.bordered)
                             }
                         }
+                    }
+
+                    Section("Pulpit PC (Natywny Screen Bridge + Sterowanie)") {
+                        TextField("IP / Tailscale hosta PC", text: $rdpHostInput)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .font(.system(.caption, design: .monospaced))
+                        TextField("Port (domyślnie 8790)", text: $rdpPortInput)
+                            .textFieldStyle(.roundedBorder)
+                            .keyboardType(.numberPad)
+                            .font(.system(.caption, design: .monospaced))
+                        SecureField("Token serwera Pulpit PC", text: $rdpTokenInput)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
                     }
 
                     Section("Zapasowe klucze API BYOK (opcjonalne, gdy brak OAuth)") {
@@ -238,6 +257,10 @@ struct SettingsSheet: View {
             }
             .task {
                 bridgeURLInput = bridge.hostURLString
+                rdpHostInput = UserDefaults.standard.string(forKey: RemoteDesktopClient.hostDefaultsKey) ?? "192.168.0.131"
+                let savedRDPPort = UserDefaults.standard.integer(forKey: RemoteDesktopClient.portDefaultsKey)
+                rdpPortInput = String(savedRDPPort > 0 ? savedRDPPort : 8790)
+                rdpTokenInput = await KeychainStore.shared.loadSecret(for: RemoteDesktopClient.tokenKeychainKey) ?? ""
                 presetProvider = agent.selectedProvider
                 for provider in AIProvider.allCases {
                     apiKeys[provider] = await KeychainStore.shared.loadSecret(for: provider.keychainKey) ?? ""
@@ -284,6 +307,11 @@ struct SettingsSheet: View {
                 modelCatalog.setCustomConfig(for: provider, baseURL: baseURL, customModelID: customModel)
             }
             try await KeychainStore.shared.saveSecret(githubToken, for: KeychainStore.githubTokenKey)
+            UserDefaults.standard.set(rdpHostInput.trimmingCharacters(in: .whitespacesAndNewlines), forKey: RemoteDesktopClient.hostDefaultsKey)
+            if let portInt = Int(rdpPortInput.trimmingCharacters(in: .whitespacesAndNewlines)), portInt > 0 {
+                UserDefaults.standard.set(portInt, forKey: RemoteDesktopClient.portDefaultsKey)
+            }
+            try await KeychainStore.shared.saveSecret(rdpTokenInput, for: RemoteDesktopClient.tokenKeychainKey)
 
             let customForSelected = (customModelInputs[agent.selectedProvider] ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)

@@ -169,6 +169,12 @@ enum WorkspaceTab: String, CaseIterable, Identifiable, Sendable {
     case cloudBrowser = "Cloud Browser"
     case mediaStudio = "Media & Wideo"
     case downloads = "Pobieranie"
+    case remoteDesktop = "Pulpit PC"
+    case windowsSandbox = "Windows"
+
+    static let segmentedTabs: [WorkspaceTab] = [
+        .codeAndAI, .diff, .usage, .livePreview, .cloudBrowser, .mediaStudio, .downloads
+    ]
 
     var id: String { rawValue }
 
@@ -181,6 +187,8 @@ enum WorkspaceTab: String, CaseIterable, Identifiable, Sendable {
         case .cloudBrowser: return "cloud.fill"
         case .mediaStudio: return "film.stack"
         case .downloads: return "arrow.down.circle"
+        case .remoteDesktop: return "desktopcomputer"
+        case .windowsSandbox: return "macwindow"
         }
     }
 }

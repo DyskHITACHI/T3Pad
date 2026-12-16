@@ -378,6 +378,96 @@ actor GitHubClient {
         _ = try await request(url: url, method: "PATCH", token: token, body: body)
     }
 
+    // MARK: - Private Gist Cloud Sync (PC + iPad Usage Snapshot)
+
+    func fetchPrivateGistContent(
+        filename: String,
+        token: String,
+        knownGistID: String?
+    ) async throws -> (gistID: String, content: String)? {
+        if let known = knownGistID?.trimmingCharacters(in: .whitespacesAndNewlines), !known.isEmpty {
+            let url = URL(string: "\(baseURL)/gists/\(known)")!
+            if let (data, _) = try? await request(url: url, token: token),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let files = obj["files"] as? [String: Any],
+               let fileObj = files[filename] as? [String: Any],
+               let content = fileObj["content"] as? String {
+                return (known, content)
+            }
+        }
+
+        let listURL = URL(string: "\(baseURL)/gists?per_page=50")!
+        let (listData, _) = try await request(url: listURL, token: token)
+        guard let list = try? JSONSerialization.jsonObject(with: listData) as? [[String: Any]] else {
+            return nil
+        }
+        for item in list {
+            guard let gid = item["id"] as? String,
+                  let files = item["files"] as? [String: Any],
+                  files[filename] != nil else { continue }
+            let detailURL = URL(string: "\(baseURL)/gists/\(gid)")!
+            let (detailData, _) = try await request(url: detailURL, token: token)
+            if let obj = try? JSONSerialization.jsonObject(with: detailData) as? [String: Any],
+               let fullFiles = obj["files"] as? [String: Any],
+               let fileObj = fullFiles[filename] as? [String: Any],
+               let content = fileObj["content"] as? String {
+                return (gid, content)
+            }
+        }
+        return nil
+    }
+
+    func upsertPrivateGist(
+        filename: String,
+        content: String,
+        description: String,
+        token: String,
+        existingGistID: String?
+    ) async throws -> String {
+        let payload: [String: Any] = [
+            "description": description,
+            "files": [
+                filename: ["content": content]
+            ]
+        ]
+        if let gid = existingGistID?.trimmingCharacters(in: .whitespacesAndNewlines), !gid.isEmpty {
+            let url = URL(string: "\(baseURL)/gists/\(gid)")!
+            let body = try JSONSerialization.data(withJSONObject: payload)
+            if let (data, _) = try? await request(url: url, method: "PATCH", token: token, body: body),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let updatedID = obj["id"] as? String {
+                return updatedID
+            }
+        }
+
+        if let found = try? await fetchPrivateGistContent(filename: filename, token: token, knownGistID: nil) {
+            let url = URL(string: "\(baseURL)/gists/\(found.gistID)")!
+            let body = try JSONSerialization.data(withJSONObject: payload)
+            let (data, _) = try await request(url: url, method: "PATCH", token: token, body: body)
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let updatedID = obj["id"] as? String {
+                return updatedID
+            }
+            return found.gistID
+        }
+
+        let createPayload: [String: Any] = [
+            "description": description,
+            "public": false,
+            "files": [
+                filename: ["content": content]
+            ]
+        ]
+        let createURL = URL(string: "\(baseURL)/gists")!
+        let createBody = try JSONSerialization.data(withJSONObject: createPayload)
+        let (data, _) = try await request(url: createURL, method: "POST", token: token, body: createBody)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let createdID = obj["id"] as? String else {
+            throw GitHubClientError.invalidResponse("Nie udało się utworzyć prywatnego Gist dla synchronizacji Usage.")
+        }
+        return createdID
+    }
+
     // MARK: - HTTP Helper
 
     private func request(

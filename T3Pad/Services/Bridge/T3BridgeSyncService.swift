@@ -329,7 +329,9 @@ final class T3BridgeSyncService {
     func refreshUsage(range: UsageTimeRange, providerFilter: String) async {
         guard let token = await KeychainStore.shared.loadSecret(for: Self.bridgeTokenKeychainKey), !token.isEmpty else { return }
         do {
-            usageData = try await client.fetchUsage(baseURL: hostURLString, token: token, days: range.dayCount, provider: providerFilter)
+            let fresh = try await client.fetchUsage(baseURL: hostURLString, token: token, days: range.dayCount, provider: providerFilter)
+            usageData = fresh
+            TokenUsageStore.shared.updatePCSnapshot(fresh)
         } catch {
             lastError = error.localizedDescription
         }

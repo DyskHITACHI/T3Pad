@@ -1,5 +1,19 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-16] v1.0.17 (build 17) - LiveAgentStatusBar (Pauza/Zakończ + Powiadomienia), Pulpit PC, Windows (v86 Offline) i 3-trybowe Usage + Cloud Sync
+- **Pasek statusu agenta na żywo (`LiveAgentStatusBar`) + `Pauza / Wznów` & `Zakończ` + Powiadomienia:**
+  - Przypięty szklany pasek (Apple Liquid Glass `#available(iOS 26.0, *)`) bezpośrednio nad pigułkami kont w `CodeAndAgentView`: prezentuje bieżącą czynność (`Łączy z A2…`, `Myśli (High)…`, `Czyta…`, `Zapisuje zmiany…`, `Wypycha commit na GitHub…`), licznik sekund (`TimelineView`), numer kroku oraz rozwijaną listę historii kroków z czasami trwania. Po zakończeniu zwija się do kompaktowej pigułki podsumowania.
+  - Natychmiastowe wstrzymanie/wznowienie (`togglePause()` przed każdym krokiem modelu i narzędziem z zamrożeniem zegara) oraz zatrzymanie (`stopCurrentTask()` anulujące `Task` i aktywne żądania `URLSession` w `LLMClient` + `BackgroundTransferSession`).
+  - `CompletionNotificationService`: natywne powiadomienia iPadOS (`.timeSensitive` + dźwięk) niezależnie od tego, czy T3Pad jest na pierwszym planie, czy w tle (`beginBackgroundTask`).
+- **Nowa zakładka `Pulpit PC` (`desktopcomputer` w pasku narzędzi):**
+  - Natywny Mostek Ekranu (`RemoteDesktopClient` + `RemoteDesktopView`) przez WebSocket/HTTP Snapshot: płynny zoom (`MagnificationGesture`), gesty dotykowe zmapowane na znormalizowane współrzędne `0.0...1.0` (tap = LPM, długie przytrzymanie = PPM, podwójne tapnięcie = 2×LPM, tryb Drag & Drop, tryb Scroll), wysyłanie tekstu z klawiatury i skróty (`Win`, `Ctrl+C`, `Ctrl+V`, `Alt+Tab`, `Esc`, `Ctrl+Alt+Del`) oraz zapasowy widok `noVNC Web`.
+  - Lekki serwer hosta Windows `scripts/pc_remote_desktop_server.py` (`mss` + `Pillow` + `pyautogui`, zabezpieczony tokenem).
+- **Nowa zakładka `Windows` (`macwindow` w pasku narzędzi) — lokalna emulacja offline:**
+  - `WindowsSandboxView` uruchamiana w pełni lokalnie na iPadzie wewnątrz `WKWebView` przy użyciu silnika `v86` WebAssembly (`libv86.js`, `v86.wasm`, `seabios.bin`, `vgabios.bin`) buforowanego w `Application Support/v86` przez własny `WKURLSchemeHandler` (`t3v86://`), z obsługą trybu offline, wyborem RAM (`64–512 MB`), presetami (`KolibriOS`, `FreeDOS`, `Windows 95 / 98`), importem własnych obrazów `.img`/`.iso`, katalogiem wymiany plików `V86Exchange`, paskiem klawiszy systemowych (`Ctrl+Alt+Del`, `Win`, `F1–F12`), trybem pełnoekranowym oraz opcjonalną podzakładką `Windows VM (noVNC)`.
+- **Rozbudowany ekran `Usage` (`UsageView` + `TokenUsageStore`) dla 3 środowisk + Cloud Sync:**
+  - Przełącznik 3 trybów: **`PC (t3code)`**, **`Tylko iPad (iPad Direct)`** (parsowanie zużycia tokenów na żywo z Gemini `usageMetadata` oraz Codex/Claude `usage`) oraz **`Łącznie + Limity`** (zsumowane statystyki i podgląd zapasu wszystkich kont `AN`, `A2`, `A3`, `CO`, `C2`, `Claude`).
+  - Synchronizacja w chmurze poza domem (gdy PC jest wyłączony): prywatny GitHub Gist `t3pad-usage-sync.json` (z poziomu iPada i `t3pad_bridge.py`) + `NSUbiquitousKeyValueStore`.
+
 ## [2026-12-16] v1.0.15 (build 15) - Ponowienie promptów i pełna weryfikacja operacyjna T3Pad
 - **Ponowienie i walidacja prompotów oraz zadań repozytorium:**
   - Przeprowadzono kompleksowe ponowienie i weryfikację zadań operacyjnych w trybie `iPad Direct`, zapewniając całkowitą zgodność z regułami Swift 6 Strict Concurrency oraz standardami architektonicznymi `AGENTS.md`.

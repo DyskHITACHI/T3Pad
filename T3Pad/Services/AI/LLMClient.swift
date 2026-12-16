@@ -79,15 +79,28 @@ struct LLMConversationTurn: Codable, Sendable {
     }
 }
 
+struct LLMTokenUsage: Codable, Hashable, Sendable {
+    let uncachedInputTokens: Int
+    let cachedInputTokens: Int
+    let outputTokens: Int
+}
+
 struct LLMStepResponse: Sendable {
     let assistantText: String
     let toolCalls: [LLMToolCall]
     let thoughtParts: [LLMThoughtPart]
+    let tokenUsage: LLMTokenUsage?
 
-    init(assistantText: String, toolCalls: [LLMToolCall], thoughtParts: [LLMThoughtPart] = []) {
+    init(
+        assistantText: String,
+        toolCalls: [LLMToolCall],
+        thoughtParts: [LLMThoughtPart] = [],
+        tokenUsage: LLMTokenUsage? = nil
+    ) {
         self.assistantText = assistantText
         self.toolCalls = toolCalls
         self.thoughtParts = thoughtParts
+        self.tokenUsage = tokenUsage
     }
 }
 
@@ -100,6 +113,15 @@ actor LLMClient {
         config.timeoutIntervalForResource = 600
         return URLSession(configuration: config)
     }()
+
+    func cancelAllActiveRequests() {
+        session.getAllTasks { tasks in
+            for task in tasks {
+                task.cancel()
+            }
+        }
+        BackgroundTransferSession.shared.cancelAllActiveDataTasks()
+    }
 
     func runAgentStep(
         provider: AIProvider,
@@ -510,7 +532,8 @@ actor LLMClient {
         return LLMStepResponse(
             assistantText: texts.joined(separator: "\n"),
             toolCalls: calls,
-            thoughtParts: capturedThoughts
+            thoughtParts: capturedThoughts,
+            tokenUsage: Self.parseGeminiTokenUsage(json)
         )
     }
 
@@ -725,6 +748,7 @@ actor LLMClient {
         var deltaText = ""
         var finalText = ""
         var toolCalls: [LLMToolCall] = []
+        var capturedUsage: LLMTokenUsage?
 
         for line in raw.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -739,27 +763,31 @@ actor LLMClient {
 
             if type == "response.output_text.delta", let delta = event["delta"] as? String {
                 deltaText += delta
-            } else if type == "response.completed", let respObj = event["response"] as? [String: Any],
-                      let output = respObj["output"] as? [[String: Any]] {
-                for item in output {
-                    let itemType = item["type"] as? String ?? ""
-                    if itemType == "message", let contents = item["content"] as? [[String: Any]] {
-                        for c in contents where (c["type"] as? String) == "output_text" {
-                            if let txt = c["text"] as? String {
-                                finalText += txt
+            } else if type == "response.completed", let respObj = event["response"] as? [String: Any] {
+                if let usageObj = respObj["usage"] as? [String: Any] {
+                    capturedUsage = Self.parseOpenAIUsageDict(usageObj)
+                }
+                if let output = respObj["output"] as? [[String: Any]] {
+                    for item in output {
+                        let itemType = item["type"] as? String ?? ""
+                        if itemType == "message", let contents = item["content"] as? [[String: Any]] {
+                            for c in contents where (c["type"] as? String) == "output_text" {
+                                if let txt = c["text"] as? String {
+                                    finalText += txt
+                                }
                             }
+                        } else if itemType == "function_call",
+                                  let name = item["name"] as? String {
+                            let callID = item["call_id"] as? String ?? UUID().uuidString
+                            let args = item["arguments"] as? String ?? "{}"
+                            toolCalls.append(LLMToolCall(id: callID, name: name, argumentsJSON: args))
                         }
-                    } else if itemType == "function_call",
-                              let name = item["name"] as? String {
-                        let callID = item["call_id"] as? String ?? UUID().uuidString
-                        let args = item["arguments"] as? String ?? "{}"
-                        toolCalls.append(LLMToolCall(id: callID, name: name, argumentsJSON: args))
                     }
                 }
             }
         }
         let chosenText = finalText.isEmpty ? deltaText : finalText
-        return LLMStepResponse(assistantText: chosenText, toolCalls: toolCalls)
+        return LLMStepResponse(assistantText: chosenText, toolCalls: toolCalls, tokenUsage: capturedUsage)
     }
 
     private func buildOpenAIMessages(
@@ -829,12 +857,19 @@ actor LLMClient {
             return LLMToolCall(id: id, name: name, argumentsJSON: args)
         }
 
+        let usage = (json["usage"] as? [String: Any]).map(Self.parseOpenAIUsageDict)
+
         if calls.isEmpty && allowPromptJSONFallback,
            let parsedFallback = parseStructuredPromptToolCalls(from: text) {
-            return parsedFallback
+            return LLMStepResponse(
+                assistantText: parsedFallback.assistantText,
+                toolCalls: parsedFallback.toolCalls,
+                thoughtParts: parsedFallback.thoughtParts,
+                tokenUsage: usage
+            )
         }
 
-        return LLMStepResponse(assistantText: text, toolCalls: calls)
+        return LLMStepResponse(assistantText: text, toolCalls: calls, tokenUsage: usage)
     }
 
     private func isUnsupportedToolsError(statusCode: Int, body: String) -> Bool {
@@ -981,7 +1016,45 @@ actor LLMClient {
             }
         }
 
-        return LLMStepResponse(assistantText: texts.joined(separator: "\n"), toolCalls: calls)
+        return LLMStepResponse(
+            assistantText: texts.joined(separator: "\n"),
+            toolCalls: calls,
+            tokenUsage: Self.parseAnthropicUsage(json)
+        )
+    }
+
+    // MARK: - Token Usage Extraction
+
+    private static func parseGeminiTokenUsage(_ json: [String: Any]) -> LLMTokenUsage? {
+        guard let meta = json["usageMetadata"] as? [String: Any] else { return nil }
+        let prompt = meta["promptTokenCount"] as? Int ?? 0
+        let cached = meta["cachedContentTokenCount"] as? Int ?? 0
+        let candidates = meta["candidatesTokenCount"] as? Int ?? 0
+        let thoughts = meta["thoughtsTokenCount"] as? Int ?? 0
+        let uncached = max(0, prompt - cached)
+        let output = max(0, candidates + thoughts)
+        guard (uncached + cached + output) > 0 else { return nil }
+        return LLMTokenUsage(uncachedInputTokens: uncached, cachedInputTokens: cached, outputTokens: output)
+    }
+
+    private static func parseOpenAIUsageDict(_ usage: [String: Any]) -> LLMTokenUsage? {
+        let inputTotal = (usage["prompt_tokens"] as? Int) ?? (usage["input_tokens"] as? Int) ?? 0
+        let cached = ((usage["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int)
+            ?? ((usage["input_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int)
+            ?? 0
+        let output = (usage["completion_tokens"] as? Int) ?? (usage["output_tokens"] as? Int) ?? 0
+        let uncached = max(0, inputTotal - cached)
+        guard (uncached + cached + output) > 0 else { return nil }
+        return LLMTokenUsage(uncachedInputTokens: uncached, cachedInputTokens: cached, outputTokens: output)
+    }
+
+    private static func parseAnthropicUsage(_ json: [String: Any]) -> LLMTokenUsage? {
+        guard let usage = json["usage"] as? [String: Any] else { return nil }
+        let uncached = max(0, usage["input_tokens"] as? Int ?? 0)
+        let cached = max(0, usage["cache_read_input_tokens"] as? Int ?? 0)
+        let output = max(0, usage["output_tokens"] as? Int ?? 0)
+        guard (uncached + cached + output) > 0 else { return nil }
+        return LLMTokenUsage(uncachedInputTokens: uncached, cachedInputTokens: cached, outputTokens: output)
     }
 
     // MARK: - HTTP Helpers
