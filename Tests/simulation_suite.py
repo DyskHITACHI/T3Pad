@@ -572,6 +572,25 @@ class T3PadSimulationTests(unittest.TestCase):
         self.assertIn("UIPasteboard.general.string", md_view)
         self.assertIn("inlineOnlyPreservingWhitespace", md_view)
 
+    def test_09_thought_signature_and_repo_memory_autoload(self):
+        llm_client = (T3PAD_DIR / "Services" / "AI" / "LLMClient.swift").read_text("utf-8")
+        self.assertIn("thoughtSignature", llm_client)
+        self.assertIn("thought_signature", llm_client)
+        self.assertIn("skip_thought_signature_validator", llm_client)
+        self.assertIn("github_commit_and_push", llm_client)
+
+        orch = (T3PAD_DIR / "Services" / "AI" / "AgentOrchestrator.swift").read_text("utf-8")
+        self.assertIn("AGENTS.md", orch)
+        self.assertIn("CLAUDE.md", orch)
+        self.assertIn("PROJECT_CONTEXT.md", orch)
+        self.assertIn("thoughtParts: stepResult.thoughtParts", orch)
+        self.assertIn('case "github_commit_and_push":', orch)
+
+        context_doc = (REPO_ROOT / "PROJECT_CONTEXT.md").read_text("utf-8")
+        self.assertIn("Zawsze odczytuj cały plik przed modyfikacją", context_doc)
+        self.assertIn("github_commit_and_push", context_doc)
+        self.assertIn("thoughtSignature", context_doc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -4,8 +4,9 @@ Natywny, lokalny workspace AI **T3 Code** zaprojektowany specjalnie dla **iPada 
 
 ## Główne możliwości (po polsku)
 
-- **Tryb samodzielny `iPad Direct` (OAuth bez PC + auto-odświeżanie):**
-  - Gdy mostek PC jest wyłączony (`Offline`), czat automatycznie przełącza się w tryb **`iPad Direct`** i wysyła żądania bezpośrednio z iPada przy użyciu zapisanych w Apple `Keychain` tokenów OAuth kont (**`AN`**, **`A2`**, **`A3`** przez natywny endpoint Google Cloud Code `cloudcode-pa.googleapis.com` z `projectId`, oraz **`CO`**, **`C2`** przez subskrypcyjny endpoint `chatgpt.com/backend-api/codex/responses` z `Chatgpt-Account-Id`, plus **`Claude`**) z automatycznym odświeżaniem wygasłych tokenów przez `refresh_token`.
+- **Tryb samodzielny `iPad Direct` (OAuth bez PC + auto-odświeżanie + `thoughtSignature`):**
+  - Gdy mostek PC jest wyłączony (`Offline`), czat automatycznie przełącza się w tryb **`iPad Direct`** i wysyła żądania bezpośrednio z iPada przy użyciu zapisanych w Apple `Keychain` tokenów OAuth kont (**`AN`**, **`A2`**, **`A3`** przez natywny endpoint Google Cloud Code `cloudcode-pa.googleapis.com` z `projectId` i pełnym odsyłaniem `thoughtSignature` / `skip_thought_signature_validator` przy wieloturowych narzędziach, **`CO`**, **`C2`** przez subskrypcyjny endpoint `chatgpt.com/backend-api/codex/responses` z `Chatgpt-Account-Id`, oraz **`Claude`**) z automatycznym odświeżaniem wygasłych tokenów przez `refresh_token`.
+  - Autonomiczna praca na repozytorium z iPada: `AgentOrchestrator` automatycznie ładuje kronikę i reguły projektu (`AGENTS.md`, `CLAUDE.md`, `PROJECT_CONTEXT.md`) oraz obsługuje bezpośredni commit/push i aktualizację opisu repozytorium narzędziem `github_commit_and_push`.
   - Dymki czatu renderują pełny **Markdown** (`inline code`, pogrubienia `**tekst**`, nagłówki `#`/`##`/`###`, listy i wieloliniowe bloki kodu ```` ``` ```` z przyciskiem kopiowania).
   - Ręczne klucze API w Ustawieniach działają jako opcjonalny zapas; na dolnym pasku wyświetlany jest czytelny status **`iPad Direct`** vs **`PC Host`**.
 - **Szybkie tworzenie projektów (`+ Nowy projekt`) i przejrzysty panel boczny:**

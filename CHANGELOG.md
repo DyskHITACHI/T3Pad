@@ -1,5 +1,10 @@
 # Historia zmian (CHANGELOG)
 
+## [2026-12-16] v2.3 (v1.0.12) Obsługa `thoughtSignature`, narzędzie `github_commit_and_push` i pełna kronika `PROJECT_CONTEXT.md`
+- Naprawiono błąd `HTTP 400: Function call is missing a thought_signature` w wieloturowej pętli narzędzi Antigravity/Gemini: `LLMClient.swift` zapisuje `thoughtSignature` (`thoughtSignature` / `thought_signature`) oraz bloki `thought: true` i odsyła `thoughtSignature` (z fallbackiem `skip_thought_signature_validator`) bezpośrednio przy każdym `functionCall` przed `functionResponse`.
+- Dodano kronikę projektu `PROJECT_CONTEXT.md` z kompletną mapą modułów oraz zaktualizowano `AGENTS.md` i `CLAUDE.md` o obowiązkowe zasady pracy z iPada (czytanie całego pliku przed edycją, automatyczna aktualizacja kroniki oraz automatyczny commit/push i aktualizacja opisów GitHuba).
+- Dodano automatyczne ładowanie `AGENTS.md`, `CLAUDE.md` i `PROJECT_CONTEXT.md` do promptu systemowego w `AgentOrchestrator.swift` oraz narzędzie `github_commit_and_push` (+ `GitHubClient.updateRepositoryAbout`) do samodzielnego wypychania zmian z iPada.
+
 ## [2026-12-16] v2.2 Natywne endpointy OAuth (Codex ChatGPT + Antigravity Cloud Code) i Markdown w czacie
 - Naprawiono autoryzację **`CO` / `C2` (Codex)** w trybie `iPad Direct`: zamiast płatnego `api.openai.com` klient używa endpointu subskrypcji ChatGPT `https://chatgpt.com/backend-api/codex/responses` (`stream: true`, `Chatgpt-Account-Id`, `OpenAI-Beta: responses=experimental`, `Originator: Codex Desktop`) z pobieraniem dostępnych modeli z `/backend-api/codex/models`.
 - Naprawiono autoryzację i odświeżanie **`AN` / `A2` / `A3` (Antigravity)**: `t3pad_bridge.py` przekazuje kompletny pakiet sesji (`access_token`, `refresh_token`, `client_id`, `client_secret`, `project_id`, `account_id`), a `LLMClient` + `OAuthSessionService` używają natywnego `cloudcode-pa.googleapis.com/v1internal:generateContent` (oraz najpierw odświeżają `access_token` po `HTTP 401`, zanim przełączą konto).
