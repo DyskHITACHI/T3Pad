@@ -857,7 +857,7 @@ actor LLMClient {
             return LLMToolCall(id: id, name: name, argumentsJSON: args)
         }
 
-        let usage = (json["usage"] as? [String: Any]).map(Self.parseOpenAIUsageDict)
+        let usage = (json["usage"] as? [String: Any]).flatMap(Self.parseOpenAIUsageDict)
 
         if calls.isEmpty && allowPromptJSONFallback,
            let parsedFallback = parseStructuredPromptToolCalls(from: text) {
