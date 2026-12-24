@@ -15,12 +15,22 @@
       "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#3B7DF5",
       "category": "developer",
-      "version": "1.0.17",
-      "versionDate": "2026-12-16T23:55:00Z",
-      "versionDescription": "## T3Pad v1.0.17 (build 17)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) w stylu Apple Liquid Glass.\n\n### Nowości w v1.0.17:\n- LiveAgentStatusBar z zegarem na żywo, listą kroków, przyciskami Pauza/Wznów i Zakończ oraz powiadomieniami `.timeSensitive`\n- Zakładka Pulpit PC (`desktopcomputer`) z natywnym mostkiem WebSocket/HTTP (`scripts/pc_remote_desktop_server.py`), obsługą gestów i noVNC Web\n- Zakładka Windows (`macwindow`) z lokalnym emulatorem x86 `v86` WebAssembly offline (`KolibriOS`, `FreeDOS`, `Windows 95/98`, `.img`/`.iso`)\n- Rozbudowane Usage (`PC (t3code)`, `Tylko iPad (iPad Direct)`, `Łącznie + Limity`) z synchronizacją przez prywatny GitHub Gist i iCloud",
-      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.17/T3Pad-unsigned.ipa",
-      "size": 5794649,
+      "version": "1.0.18",
+      "versionDate": "2026-12-24T10:23:20Z",
+      "versionDescription": "## T3Pad v1.0.18 (build 18)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (7d89551)\n- chore: record end-of-day handoff state for v1.0.17 (f07aef8)\n- feat(v1.0.17): add LiveAgentStatusBar pause/stop + notifications, Pulpit PC, Windows v86 offline sandbox, and 3-mode Usage Cloud Sync (f2c13ae)\n- chore: retry build and verify project context consistency (13d0e78)\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)",
+      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.18/T3Pad-unsigned.ipa",
+      "size": 6263057,
       "versions": [
+        {
+          "version": "1.0.18",
+          "buildVersion": "18",
+          "date": "2026-12-24T10:23:20Z",
+          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.18/T3Pad-unsigned.ipa",
+          "size": 6263057,
+          "minOSVersion": "26.0",
+          "versionDescription": "## T3Pad v1.0.18 (build 18)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (7d89551)\n- chore: record end-of-day handoff state for v1.0.17 (f07aef8)\n- feat(v1.0.17): add LiveAgentStatusBar pause/stop + notifications, Pulpit PC, Windows v86 offline sandbox, and 3-mode Usage Cloud Sync (f2c13ae)\n- chore: retry build and verify project context consistency (13d0e78)\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)",
+          "localizedDescription": "## T3Pad v1.0.18 (build 18)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (7d89551)\n- chore: record end-of-day handoff state for v1.0.17 (f07aef8)\n- feat(v1.0.17): add LiveAgentStatusBar pause/stop + notifications, Pulpit PC, Windows v86 offline sandbox, and 3-mode Usage Cloud Sync (f2c13ae)\n- chore: retry build and verify project context consistency (13d0e78)\n- fix(retry): confirm working state and repository synchronization after retry request (51d27df)"
+        },
         {
           "version": "1.0.16",
           "buildVersion": "16",
