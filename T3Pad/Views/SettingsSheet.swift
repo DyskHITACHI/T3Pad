@@ -257,7 +257,7 @@ struct SettingsSheet: View {
             }
             .task {
                 bridgeURLInput = bridge.hostURLString
-                rdpHostInput = UserDefaults.standard.string(forKey: RemoteDesktopClient.hostDefaultsKey) ?? "192.0.2.10"
+                rdpHostInput = UserDefaults.standard.string(forKey: RemoteDesktopClient.hostDefaultsKey) ?? ""
                 let savedRDPPort = UserDefaults.standard.integer(forKey: RemoteDesktopClient.portDefaultsKey)
                 rdpPortInput = String(savedRDPPort > 0 ? savedRDPPort : 8790)
                 rdpTokenInput = await KeychainStore.shared.loadSecret(for: RemoteDesktopClient.tokenKeychainKey) ?? ""

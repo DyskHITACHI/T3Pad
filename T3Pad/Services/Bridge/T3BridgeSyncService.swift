@@ -48,7 +48,7 @@ final class T3BridgeSyncService {
     var usageData: UsageAnalyticsData?
 
     init() {
-        let savedURL = UserDefaults.standard.string(forKey: Self.bridgeURLDefaultsKey) ?? "http://192.0.2.10:8787"
+        let savedURL = UserDefaults.standard.string(forKey: Self.bridgeURLDefaultsKey) ?? ""
         self.hostURLString = savedURL
         if let favArray = UserDefaults.standard.array(forKey: Self.favoritesDefaultsKey) as? [String] {
             self.favoriteModelIDs = Set(favArray)

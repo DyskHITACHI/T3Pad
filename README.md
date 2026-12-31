@@ -1,52 +1,124 @@
-# T3Pad (iPadOS 26 / 27)
+# T3Pad
 
-Natywny, lokalny workspace AI **T3 Code** zaprojektowany specjalnie dla **iPad 11 (układ A16, 6 GB RAM, iPadOS 27)**, działający samodzielnie bez potrzeby uruchamiania komputera PC.
+[![iPadOS](https://img.shields.io/badge/iPadOS-26%20%2F%2027-0A84FF?logo=apple&logoColor=white)](https://github.com/DyskHITACHI/T3Pad/releases/latest)
+[![Swift](https://img.shields.io/badge/Swift-6%20Strict%20Concurrency-F05138?logo=swift&logoColor=white)](https://swift.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](LICENSE)
+[![CI](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml/badge.svg)](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml)
 
-## Główne możliwości (Apple Liquid Glass & iPad Direct)
+**Native, local-first AI coding workspace for iPadOS 26 / 27** built in Swift 6 with Apple Liquid Glass, standalone **`iPad Direct`** agent execution, optional **PC Host Bridge** sync, in-browser **`esbuild-wasm`** live TSX/React preview, an offline **`v86`** x86 sandbox, and a native **Remote Desktop** bridge.
 
-- **Interfejs Apple Liquid Glass (iPadOS 27):**
-  - Natywne API Liquid Glass (`#available(iOS 26.0, *)` z `.glassEffect` i wielowarstwowym fallbackiem do `.ultraThinMaterial`, krawędziami spekularnymi 0.5–1px, miękkimi cieniami głębi i płynnymi animacjami `.spring`).
-  - Pływające kapsuły wpisywania, szklane pigułki wyboru kont (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`), szklany selektor modeli i myślenia, przezroczyste dymki czatu z Markdown oraz szklany przycisk `+ Nowy projekt`.
-- **Tryb samodzielny `iPad Direct` (OAuth bez PC + `thoughtSignature`):**
-  - Gdy mostek PC jest wyłączony (`Offline`), czat automatycznie przełącza się w tryb **`iPad Direct`** i wysyła żądania bezpośrednio z iPada przy użyciu zapisanych w Apple `Keychain` tokenów OAuth kont (`AN`, `A2`, `A3` przez `cloudcode-pa.googleapis.com` z pełnym wsparciem `thoughtSignature` / `thought_signature`; `CO`, `C2` przez `chatgpt.com/backend-api/codex/responses`; `Claude` z odświeżaniem `refresh_token`).
-  - Autonomiczna praca na repozytorium z poziomu iPada: `AgentOrchestrator` automatycznie ładowany z `AGENTS.md`, `CLAUDE.md` i `PROJECT_CONTEXT.md` oraz bezpośredni commit/push narzędziem `github_commit_and_push`.
-  - Płynne renderowanie Markdown w dymkach czatu (`MarkdownBubbleView`: `inline code`, pogrubienia, nagłówki, listy i bloki kodu ze szklanym przyciskiem Kopiuj).
-- **Szybkie tworzenie projektów (`+ Nowy projekt`) i uporządkowany panel boczny:**
-  - Przycisk `+ Nowy projekt` nad panelem bocznym otwiera `NewProjectSheet` z szablonami startowymi (`Pusty`, `HTML/CSS/JS`, `Swift`, `Python`, `Markdown`) w katalogu `Documents/Projects`, importem z Plików oraz klonowaniem GitHub.
-  - Kolejność sekcji panelu bocznego: **`+ Nowy projekt`** -> **`Przypięte`** -> **`iPad`** -> **`z t3code`** -> **`Pliki i projekty z iPada`**.
-- **Elastyczny układ 3 trybów i dolny uchwyt szerokości:**
-  - Przełącznik w prawym górnym rogu obsługuje **3 tryby** (`Tylko Czat 100%` -> `2 panele` -> `3 panele` + menu po przytrzymaniu).
-  - Dolne pigułki uchwytu na liniach podziału umożliwiają płynną zmianę szerokości paneli palcem (z hęptykiem, resetem dwukrotnym stuknięciem i zwijaniem do krawędzi).
-- **Zero-Reauth Mostek PC (`T3Pad Host Bridge` -> `t3code`):**
-  - Parowanie 6-cyfrowym kodem PIN po LAN / Tailscale – aktywne sesje kont na PC (`AN`, `A2`, `A3`, `CO`, `C2`, `Claude`) działają od razu w T3Pad bez ponownego logowania ani 2FA.
-  - 1-kliknięciowy przełącznik kont w pasku kompozytora oraz dwukierunkowa synchronizacja plików i wątków z wysuwaną szufladą `Git Diff`.
-- **Pełny selektor modeli i Thinking Level:**
-  - Szyna kont (`⭐`, `ALL`, `CO`, `C2`, `Claude`, `AN`, `A2`, `A3`), wyszukiwarka modeli ze skrótami, pełny katalog (`Gemini 4 Hydrogen`, `Gemini 4 Neon`, `gpt-6-luna`, Codex, Claude) oraz kolumna `Thinking Level` (`Low`, `Medium`, `High`, `Extra`).
-- **Dashboard Usage i ciemny motyw (3 środowiska + Cloud Sync):**
-  - Rozbudowana zakładka `Usage` w stylu desktopowego `t3code` z 3 środowiskami: **`PC (t3code)`**, **`Tylko iPad (iPad Direct)`** (lokalne zużycie zliczane na żywo z API) oraz **`Łącznie + Limity`** (suma PC + iPad i podgląd limitów kont `AN`, `A2`, `A3`, `CO`, `C2`, `Claude`).
-  - Automatyczna synchronizacja poza domem (gdy PC jest wyłączony) przez prywatny GitHub Gist (`t3pad-usage-sync.json`) i iCloud KVS, z filtrami (`Past 24h`, `7 days`, `30 days`, `90 days`), wykresem dziennym, kartami `Totals` i tabelą `Breakdown`.
-- **Pasek statusu agenta na żywo (`LiveAgentStatusBar`), Pauza / Wznów i Zakończ:**
-  - Przypięty nad pigułkami kont szklany pasek z zegarem odliczającym sekundy na żywo, listą wykonanych kroków z czasami, wstrzymywaniem pętli bez utraty kontekstu, natychmiastowym zatrzymaniem żądań HTTP/tasków oraz powiadomieniami `.timeSensitive` po zakończeniu.
-- **Pulpit PC (`desktopcomputer`) i lokalny Windows Sandbox (`macwindow`):**
-  - **`Pulpit PC`**: natywny mostek ekranu i sterowania dotykowego (`WebSocket` / `HTTP Snapshot` przez `scripts/pc_remote_desktop_server.py`) z pinch-to-zoom, kliknięciami/przewijaniem/drag&drop, klawiaturą, skrótami Windows oraz zapasowym trybem `noVNC Web`.
-  - **`Windows`**: lokalny emulator x86 offline na iPadzie w oparciu o `v86` WebAssembly (`Application Support/v86`), z doborem RAM `64–512 MB`, presetami (`KolibriOS`, `FreeDOS`, `Windows 95 / 98`), importem własnych `.img`/`.iso`, folderem wymiany `V86Exchange`, klawiszami systemowymi (`Ctrl+Alt+Del`, `Win`, `F1–F12`) oraz podglądem `Windows VM (noVNC)`.
-- **Lokalny system plików i integracja z aplikacją Pliki (`Files`):**
-  - Katalog `Documents/Workspaces` bezpośrednio w aplikacji Pliki i przez USB-C. Import plików i wideo przez `PhotosPicker`.
-- **Wielodostawcze AI (Auto-Sync & Auto-Failover):**
-  - Presets: Google Gemini, OpenAI, NVIDIA NIM, OpenRouter Free (z `HTTP-Referer` i `X-Title: T3Pad`), Group, Mistral, Anthropic Claude oraz Custom OpenAI-Compatible.
-  - Automatyczna synchronizacja katalogu modeli live (`ModelCatalogService`) z cache w `Application Support/model_catalog_cache.json` oraz domyślny Auto-Failover (`HTTP 429` / `503`).
-- **Prawdziwe wykonanie w tle i podgląd Live (`esbuild-wasm`):**
-  - Operacje tła chronione przez `BGContinuedProcessingTask` i sesję `URLSession`. Wbudowany serwer HTTP (`localhost:8080`) z `esbuild-wasm` do natywnej kompilacji TSX/React/CSS z hot-reloadem w przeglądarce iPadOS.
+Designed for **iPad 11 (A16, 6 GB RAM)** with strict memory guards and zero mandatory cloud backend.
 
-## Instalacja na iPadOS 26 / 27 (SideStore / AltStore OTA)
+> **Language:** English | [Polski (README.pl.md)](README.pl.md)
 
-1. Pobierz najnowszy plik **`T3Pad-unsigned.ipa`** ze strony [GitHub Releases](https://github.com/DyskHITACHI/T3Pad/releases/latest) lub dodaj źródło OTA:
-   `https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/source.json`
-2. Otwórz **SideStore** (lub **LiveContainer**) na iPadzie -> w zakładce **Sources** dodaj powyższy link źródłowy.
-3. Zainstaluj **T3Pad** jednym kliknięciem – kolejne wydania zachowują bundle ID `com.t3pad.app` i automatycznie aktualizują aplikację bez utraty projektów w `Plikach` ani kluczy w Keychain.
+---
 
-## Testy weryfikacyjne na Windows / Linux
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph IPAD["iPad (T3Pad — Swift 6 / iPadOS 26-27)"]
+        UI["Liquid Glass UI<br/>(3-mode resizable split)"]
+        ORCH["AgentOrchestrator<br/>(Pause / Resume / Stop,<br/>thoughtSignature, 500 KB guard)"]
+        KC["Apple Keychain<br/>(OAuth + BYOK + PAT)"]
+        FS["Documents/Projects<br/>(Files app & USB-C)"]
+        PREV["LocalHTTPServer<br/>+ esbuild-wasm VFS preview"]
+        V86["v86 x86 Sandbox<br/>(t3v86:// offline WKURLSchemeHandler)"]
+        USE["TokenUsageStore<br/>(PC / iPad Direct / Combined)"]
+    end
+
+    subgraph PC["Optional Host PC (LAN / Tailscale)"]
+        BR["bridge/t3pad_bridge.py<br/>(6-digit PIN pairing, Bearer auth)"]
+        RDP["scripts/pc_remote_desktop_server.py<br/>(HTTP/WS screen & input bridge)"]
+    end
+
+    subgraph CLOUD["AI & Git Providers"]
+        LLM["Gemini / OpenAI / Anthropic /<br/>OpenRouter / NVIDIA / Mistral"]
+        GH["GitHub REST & GraphQL<br/>(github_commit_and_push, Gist sync)"]
+    end
+
+    UI --> ORCH
+    ORCH <--> KC
+    ORCH <--> FS
+    ORCH --> PREV
+    ORCH <--> LLM
+    ORCH <--> GH
+    UI --> V86
+    USE <--> GH
+    UI <-. "LAN / Tailscale (PIN)" .-> BR
+    UI <-. "LAN / Tailscale (Token)" .-> RDP
+```
+
+## Key Features
+
+- **Apple Liquid Glass Workspace (iPadOS 26 / 27)** — Native `.glassEffect` on iOS 26+ with `.ultraThinMaterial` fallback, specular hairline borders, spring motion, Markdown chat bubbles with one-tap copy, and a **3-mode layout** (`Chat 100%` / `2-panel` / `3-panel`) with draggable bottom resize pills.
+- **Standalone `iPad Direct` Execution** — Automatically runs directly from the iPad when the PC bridge is offline. Supports multi-provider BYOK API keys and OAuth sessions stored in Apple `Keychain`, preserves Gemini/Antigravity **`thoughtSignature`** blocks across tool-calling loops, auto-loads `AGENTS.md`, `CLAUDE.md`, and `PROJECT_CONTEXT.md`, and commits/pushes via `github_commit_and_push`.
+- **Multi-Provider AI with Live Model Sync & 429/503 Auto-Failover** — Built-in presets for Google Gemini, OpenAI, Anthropic Claude, OpenRouter Free (`HTTP-Referer` & `X-Title: T3Pad`), NVIDIA NIM, Mistral, Group, and custom OpenAI-compatible endpoints. Live model discovery cached to `Application Support/model_catalog_cache.json` with automatic fallback on rate limits (`HTTP 429` / `503`) and structured JSON tool-calling fallback for models without native `tools` support.
+- **Live Agent Control & Notifications** — Pinned `LiveAgentStatusBar` with live elapsed timer, step log, **Pause / Resume** without losing context, immediate **Stop** (cancelling active `URLSession` tasks), `BGContinuedProcessingTask` background protection, and `.timeSensitive` completion notifications.
+- **Optional Zero-Reauth PC Host Bridge** — Lightweight Python server (`bridge/t3pad_bridge.py`) paired via a 6-digit PIN and constant-time Bearer token comparison (`hmac.compare_digest`). Syncs threads, files, Git diffs, usage metrics, and MCP JSON-RPC calls over LAN or Tailscale.
+- **Built-in Live Preview (`esbuild-wasm`)** — Embedded `127.0.0.1:8080` HTTP server + WebKit VFS plugin that compiles TSX/React/CSS in-device with hot reload and strict CSP (`wasm-unsafe-eval`, `blob:` workers).
+- **Remote Desktop & Offline x86 Sandbox** — Touch-first PC control via `scripts/pc_remote_desktop_server.py` (tap, long-press, double-tap, drag, scroll, pinch-to-zoom, shortcuts) plus an optional `noVNC` fallback, alongside an offline **`v86` WebAssembly** emulator (`64–512 MB` RAM, FreeDOS/KolibriOS/Windows 95–98 images, `V86Exchange` shared folder).
+- **3-Mode Usage Dashboard** — Tracks `PC`, `iPad Direct` (live token counting from API responses), and `Combined + Limits` with daily charts, model/provider breakdowns, and optional private GitHub Gist / iCloud KVS sync.
+
+## Quick Start
+
+### Install on iPadOS 26 / 27 (SideStore / AltStore / LiveContainer)
+
+1. Add the OTA source URL in **SideStore** -> **Sources**:
+   ```text
+   https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/source.json
+   ```
+2. Install **T3Pad** — future builds keep bundle ID `com.t3pad.app` for seamless updates without losing local projects or Keychain entries.
+3. Alternatively, download **`T3Pad-unsigned.ipa`** from [GitHub Releases](https://github.com/DyskHITACHI/T3Pad/releases/latest).
+
+### Optional: Run the PC Host Bridge
+
 ```bash
-python scripts/verify_t3pad.py
+python bridge/t3pad_bridge.py --host 0.0.0.0 --port 8787
+```
+
+On Windows PowerShell:
+
+```powershell
+.\bridge\start_bridge.ps1 -Port 8787
+```
+
+Enter your PC's LAN or Tailscale URL (for example `http://192.0.2.10:8787` or your Tailscale MagicDNS/IP) and the 6-digit pairing PIN in **T3Pad -> Settings**. For remote access outside your LAN, always use a private tunnel such as **Tailscale** or **WireGuard** — never expose the bridge directly to the public internet.
+
+See [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
+
+## Verification & Tests
+
+Run the full automated verification suite (13 tests covering tool-calling loops, 500 KB memory guards, checkpoint resume, GitHub tree commits, Swift 6 / iPadOS static audits, SideStore `source.json` generation, PC bridge PIN auth, `thoughtSignature`, `LiveAgentStatusBar`, and 429/503 auto-failover):
+
+```bash
+python3 scripts/verify_t3pad.py
+```
+
+Run the `esbuild-wasm` VFS live-preview test (requires `esbuild-wasm` installed or `ESBUILD_WASM_PATH` set):
+
+```bash
+npm --prefix Tests install --no-save esbuild-wasm
 node Tests/esbuild_preview_test.mjs
 ```
+
+## Security & Privacy
+
+- **Zero hardcoded personal IPs, usernames, or API keys** in source code.
+- Credentials, OAuth tokens, and GitHub PATs live strictly in **Apple Keychain** on the device.
+- Bridge and Remote Desktop servers use random secrets generated on first run and verified with `hmac.compare_digest`.
+- Report vulnerabilities privately following [SECURITY.md](SECURITY.md).
+
+## Contributing & Documentation
+
+- [Setup & Troubleshooting Guide](docs/SETUP_GUIDE.md)
+- [Architecture Deep Dive](docs/ARCHITECTURE.md)
+- [Polish Documentation (`README.pl.md`)](README.pl.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+Released under the [MIT License](LICENSE).

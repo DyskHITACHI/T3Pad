@@ -1,0 +1,63 @@
+name: CI Verification & Privacy Audit
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Python & Static Audit (Linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run T3Pad verification suite
+        run: python3 scripts/verify_t3pad.py
+
+      - name: Syntax-check Python scripts
+        run: |
+          python3 -m py_compile \
+            bridge/t3pad_bridge.py \
+            scripts/verify_t3pad.py \
+            scripts/update_source_json.py \
+            scripts/pc_remote_desktop_server.py \
+            Tests/simulation_suite.py
+
+      - name: Privacy & secret leak check
+        run: |
+          if grep -rnE '(192\.168\.[0-9]+\.[0-9]+|C:\\Users\\|/home/[[:alnum:]_.-]+/|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,})' \
+            --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.pyc' --exclude='*.ipa' --exclude='*.png' --exclude='ci.yml' .; then
+            echo "ERROR: Potential private IP, path, or secret detected!"
+            exit 1
+          fi
+          echo "Privacy check passed."
+
+  esbuild-preview:
+    name: esbuild-wasm VFS Preview Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install esbuild-wasm & run preview harness test
+        run: |
+          npm --prefix Tests install --no-save esbuild-wasm
+          node Tests/esbuild_preview_test.mjs

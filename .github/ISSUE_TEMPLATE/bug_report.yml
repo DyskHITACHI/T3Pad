@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in T3Pad
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **redact any API keys, tokens, emails, and private LAN IPs** before submitting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area
+      options:
+        - iPad Direct (OAuth / BYOK)
+        - Liquid Glass UI / Layout
+        - LiveAgentStatusBar / Background Execution
+        - PC Host Bridge (bridge/t3pad_bridge.py)
+        - Remote Desktop (Pulpit PC)
+        - Offline x86 Sandbox (v86)
+        - Live Preview (esbuild-wasm)
+        - Usage Dashboard / Cloud Sync
+        - CI / OTA source.json
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "iPad 11 (A16), iPadOS 27, T3Pad v1.0.18, SideStore"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true

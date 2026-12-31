@@ -14,14 +14,25 @@ assert.match(html, /worker-src\s+'self'\s+blob:/, 'CSP must allow blob: workers 
 assert.match(html, /https:\/\/esm\.sh/, 'CSP must allow esm.sh for external React/npm imports');
 assert.match(html, /https:\/\/cdn\.tailwindcss\.com/, 'CSP must allow Tailwind CDN');
 
-// 2. Load real esbuild-wasm installed in scratch (or node_modules)
-const esbuildPkgPath = path.join(
-  'C:', 'Users', 'example-user', '.t3', 'userdata', 'providers', 'antigravity',
-  '7be9b928ae8cba283f02640839db79b9ad29c4740201527659e873129d9e1991',
-  'antigravity-acp', 'brain', 'c79d18be-f409-4a87-ae16-04f20ec3b77f',
-  'scratch', 'esbuild_check', 'node_modules', 'esbuild-wasm'
+// 2. Load esbuild-wasm from ESBUILD_WASM_PATH, local node_modules, or global install
+const esbuildCandidates = [
+  process.env.ESBUILD_WASM_PATH,
+  path.join(repoRoot, 'Tests', 'node_modules', 'esbuild-wasm'),
+  'esbuild-wasm',
+].filter(Boolean);
+let esbuild;
+for (const candidate of esbuildCandidates) {
+  try {
+    esbuild = require(candidate);
+    break;
+  } catch {
+    // try next candidate
+  }
+}
+assert.ok(
+  esbuild,
+  'Could not resolve esbuild-wasm. Install it (`npm --prefix Tests install --no-save esbuild-wasm`) or set ESBUILD_WASM_PATH.'
 );
-const esbuild = require(esbuildPkgPath);
 
 // 3. Extract the exact VFS plugin builder from preview-harness.html and run it against real esbuild-wasm!
 const fnStart = html.indexOf('function normalizePath(');

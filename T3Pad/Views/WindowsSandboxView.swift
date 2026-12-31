@@ -270,7 +270,7 @@ struct WindowsSandboxView: View {
     @State private var htmlToLoad: String = ""
     @State private var showDiskImporter: Bool = false
     @State private var isFullscreen: Bool = false
-    @State private var noVNCURL: String = UserDefaults.standard.string(forKey: "t3pad.windows.novncURL") ?? "http://192.0.2.10:6080/vnc.html?autoconnect=true&resize=scale"
+    @State private var noVNCURL: String = UserDefaults.standard.string(forKey: "t3pad.windows.novncURL") ?? ""
     @State private var pendingJSCommand: String?
 
     private let memoryOptions = [64, 128, 256, 384, 512]

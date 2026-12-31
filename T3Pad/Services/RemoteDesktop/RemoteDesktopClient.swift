@@ -38,7 +38,7 @@ final class RemoteDesktopClient {
     private var activeToken: String = ""
 
     init() {
-        self.host = UserDefaults.standard.string(forKey: Self.hostDefaultsKey) ?? "192.0.2.10"
+        self.host = UserDefaults.standard.string(forKey: Self.hostDefaultsKey) ?? ""
         let savedPort = UserDefaults.standard.integer(forKey: Self.portDefaultsKey)
         self.port = savedPort > 0 ? savedPort : 8790
         self.noVNCURL = UserDefaults.standard.string(forKey: Self.noVNCURLDefaultsKey) ?? ""
