@@ -4,6 +4,33 @@
 
 Pisz kod na iPadzie, sprawdzaj podgląd TSX i przeglądaj zmiany przed wysłaniem ich na GitHub. Tryb iPad Direct działa samodzielnie. Po sparowaniu komputera możesz pracować też na jego plikach.
 
+**Stale rozwijam ten projekt.** [Napisz do mnie na GitHubie](https://github.com/DyskHITACHI/T3Pad/issues/new/choose) po polsku lub angielsku. Podaj wersję, kroki i oczekiwany wynik. Usuń z logów klucze, adresy i dane osobowe. [Luki bezpieczeństwa zgłoś prywatnie](https://github.com/DyskHITACHI/T3Pad/security/advisories/new).
+
+[Wypróbuj licznik](https://dyskhitachi.github.io/T3Pad/?lang=pl) · [Pobierz IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Zadaj pytanie](https://github.com/DyskHITACHI/T3Pad/discussions)
+
+## Co zrobisz na samym iPadzie?
+
+Załóżmy, że chcesz poprawić komponent React, a laptop został w domu. W T3Pad edytujesz TSX, sprawdzasz efekt w podglądzie i wysyłasz zmiany na gałąź GitHub. Sparuj komputer, gdy potrzebujesz znajdujących się na nim plików lub narzędzi. Zapytania AI trafiają do wybranego dostawcy i mogą być płatne.
+
+**Pierwsza próba.** Przy pustej liście projektów aplikacja tworzy **Starter React + Tailwind**. Zmień nagłówek w **src/App.tsx**, otwórz Live Preview i naciśnij **+ Dodaj krok**. Licznik powinien zmienić się z 2 na 3. Demo w przeglądarce pokazuje ten przykład. Edytor i agent działają w aplikacji na iPadzie.
+
+| Co sprawdzić | Kod i testy |
+| --- | --- |
+| Droga od pliku do podglądu | [Pliki](T3Pad/Services/Filesystem/WorkspaceManager.swift) · [Podgląd](T3Pad/Resources/preview-harness.html) |
+| Wstrzymanie zadania i zapis stanu | [Agent](T3Pad/Services/AI/AgentOrchestrator.swift) · [Punkty kontrolne](T3Pad/Services/AI/AgentCheckpointStore.swift) |
+| Przegląd zmian przed commitem | [Synchronizacja](T3Pad/Views/GitHubSyncSheet.swift) · [Klient GitHub](T3Pad/Services/GitHub/GitHubClient.swift) |
+| Zakres testów | [Symulacje](Tests/simulation_suite.py) · [Test podglądu](Tests/esbuild_preview_test.mjs) · [CI](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml) |
+
+**Potencjał.** Nauczyciel mógłby udostępnić klasie projekt do ćwiczeń na iPadach, a opiekun repozytorium sprawdzić poprawkę interfejsu w podróży. Pomogłyby w tym dodatkowe przykłady oraz dokładniejsze testy wznawiania pracy po uśpieniu aplikacji.
+
+| Problem | Co sprawdzić |
+| --- | --- |
+| IPA się nie otwiera | Wydanie wymaga podpisania. Sprawdź podpis w aplikacji instalującej i [instrukcję](docs/SETUP_GUIDE.md). |
+| Pusty podgląd | Uruchom przykład startowy. Sprawdź plik wejściowy, importy i połączenie z siecią dla zewnętrznych bibliotek. |
+| Brak połączenia z PC | Sprawdź adres komputera, port i PIN w zaufanej sieci. Na iPadzie localhost oznacza tablet. |
+| Błąd 429 lub 503 | Sprawdź limit i dostępność usługi. Przed ponowieniem sprawdź, do którego dostawcy trafi kod. |
+| Zadanie zatrzymało się w tle | Otwórz aplikację i sprawdź punkt kontrolny oraz ostatnią zmianę przed ponowieniem zapisu. |
+
 ## Główne możliwości
 
 - **Interfejs Apple Liquid Glass (iPadOS 26 / 27)** — natywne `.glassEffect` z fallbackiem do `.ultraThinMaterial`, krawędzie spekularne, dymki Markdown z przyciskiem Kopiuj oraz **3-trybowy układ** (`Tylko Czat 100%` / `2 panele` / `3 panele`) z dolnymi uchwytami zmiany szerokości.

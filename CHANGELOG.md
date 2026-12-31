@@ -1,5 +1,9 @@
 # Historia zmian (CHANGELOG)
 
+## Documentation
+
+Added a bilingual starter demo, source links, troubleshooting and public discussion links.
+
 ## Privacy update
 
 Removed machine-specific defaults from Git history and retired old downloads that contained a local address. Use the current release for new installations.

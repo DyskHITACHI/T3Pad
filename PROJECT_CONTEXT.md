@@ -16,3 +16,5 @@
   4. Z PC zawsze monitoruj `.github/workflows/build-ipa.yml` aż do `completed / success` i pobierz świeży `T3Pad-unsigned.ipa` na Pulpit Windows.
 - **Ostatnie zadanie:** Przygotowano repozytorium do standardów open source (MIT `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `docs/SETUP_GUIDE.md`, `docs/ARCHITECTURE.md`, `README.md` EN + `README.pl.md`, szablony issue/PR, workflow CI z testem `esbuild-wasm` i audytem prywatności), usunięto zhardkodowane prywatne IP i lokalną ścieżkę z testu `esbuild_preview_test.mjs` oraz stare zrzuty `git_tree.json` / `repo_tree.json`.
 - **Stan na 2026-12-31:** Wszystkie testy lokalne (`13/13`) przechodzą; brak prywatnych IP, ścieżek użytkownika i tokenów w plikach źródłowych.
+
+The browser demo in `docs/index.html` mirrors the starter counter. The native app contains the editor and agent.

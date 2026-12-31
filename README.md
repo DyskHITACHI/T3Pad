@@ -11,6 +11,33 @@ Write code on an iPad, preview TSX changes and review the result before you push
 
 ---
 
+**I’m actively developing this project.** [Send me a question, bug report or idea](https://github.com/DyskHITACHI/T3Pad/issues/new/choose) in English or Polish. Include the version, steps and expected result. Remove keys, addresses and personal details. [Report vulnerabilities privately](https://github.com/DyskHITACHI/T3Pad/security/advisories/new).
+
+[Try the starter counter](https://dyskhitachi.github.io/T3Pad/) · [Get the IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Ask a question](https://github.com/DyskHITACHI/T3Pad/discussions)
+
+## What can I do with an iPad alone?
+
+Imagine a teammate asks you to change a React component while your laptop is at home. In T3Pad you can edit the TSX, run the preview, check the change and push it to a branch. Pair a computer only when you need files or tools on that machine. AI requests go to the provider you configure and may incur charges.
+
+**First run.** With an empty project list, T3Pad creates **Starter React + Tailwind**. Open **src/App.tsx**, change the heading and open Live Preview. Tap **+ Dodaj krok**. The count should move from 2 to 3. The web demo above adapts this interaction. The editor and agent run in the native app.
+
+| What to try | Where to inspect it |
+| --- | --- |
+| Follow an edit from local files to an in-app preview | [Workspace](T3Pad/Services/Filesystem/WorkspaceManager.swift) · [Preview harness](T3Pad/Resources/preview-harness.html) |
+| Pause an agent task and inspect its saved state | [Orchestrator](T3Pad/Services/AI/AgentOrchestrator.swift) · [Checkpoints](T3Pad/Services/AI/AgentCheckpointStore.swift) |
+| Review several changed files before a GitHub commit | [Sync sheet](T3Pad/Views/GitHubSyncSheet.swift) · [GitHub client](T3Pad/Services/GitHub/GitHubClient.swift) |
+| Check what the automated tests cover | [Simulation suite](Tests/simulation_suite.py) · [Preview test](Tests/esbuild_preview_test.mjs) · [CI runs](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml) |
+
+**Where this could go.** A teacher could distribute a starter project for a class of iPads. A maintainer could test a small UI fix away from a desk. Better recovery after iPadOS suspends a task and more reproducible preview examples would make both workflows easier to trust.
+
+| Problem | First thing to try |
+| --- | --- |
+| The IPA will not open | The release is unsigned. Follow the [installation guide](docs/SETUP_GUIDE.md) and check signing in your sideloading app. |
+| Blank preview | Test the starter first. Check the entry file and imports. Remote dependencies need a connection. |
+| Bridge connection fails | Check the PC address, port and pairing PIN on a trusted network. On the iPad, localhost refers to the tablet. |
+| Provider returns 429 or 503 | Check quota and availability. Wait before retrying and verify which provider will receive your code. |
+| A run stops in the background | Reopen the app, inspect the checkpoint and check the last change before repeating any write. |
+
 ## Architecture
 
 ```mermaid

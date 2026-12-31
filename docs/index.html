@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T3Pad · Code on iPad</title>
+<meta name="description" content="Try a small interactive example of the T3Pad starter project, then install the native Swift workspace on iPad.">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:24px clamp(16px,5vw,60px);font:17px/1.55 system-ui,sans-serif;background:#091322;color:#edf6ff}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:7vh}h1{font-size:clamp(38px,6vw,76px);letter-spacing:-.055em;line-height:1.04;margin:16px 0}p,label{color:#bbcadc}a,small{color:#73d6ff}button,input,.cta{border:1px solid #426280;padding:10px 15px;border-radius:12px;background:#101f36;color:inherit;font:inherit;max-width:100%}button,.cta{cursor:pointer;font-weight:650}button[aria-pressed=true],.cta{color:#07121d;background:#79dbff;text-decoration:none}button:hover,.cta:hover{border-color:white}main{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}section{border:1px solid #314663;padding:24px;border-radius:24px;background:#12243c;min-width:0}input{width:100%;margin:8px 0 20px;font-family:monospace}article{padding:20px;border-radius:16px;background:#071321}h2{overflow-wrap:anywhere;margin:8px 0 18px;font-size:26px}output{color:#79dbff;font-size:32px;font-weight:700}footer{margin:42px 0;border-top:1px solid #314663;padding-top:22px}small{font-weight:650}a{overflow-wrap:anywhere}@media(max-width:780px){main{grid-template-columns:1fr}header{margin-bottom:20px}section{padding:16px}nav{gap:6px}button{padding:9px 11px}}
+</style>
+<header><b>T3Pad</b><nav><button id="en" aria-pressed="true">English</button><button id="pl" aria-pressed="false">Polski</button></nav></header>
+<main><div>
+<small>SWIFT / IPADOS</small>
+<h1 data-pl="Od kodu do podglądu na iPadzie.">From code to preview on iPad.</h1>
+<p data-pl="Edytuj komponent React, sprawdź wynik i wyślij zmiany na GitHub. Pracuj bezpośrednio na iPadzie albo połącz się z własnym komputerem.">Edit a React component, check the result and push your changes to GitHub. Work directly on your iPad or pair it with your computer.</p>
+<p data-pl="Zmień tytuł i dodaj krok. To uproszczona wersja licznika z projektu startowego. Pełny edytor działa w aplikacji na iPadzie.">Change the title and add a step. This web example adapts the starter project’s counter. The full editor runs in the iPad app.</p>
+<nav><a class="cta" id="setup" href="https://github.com/DyskHITACHI/T3Pad#quick-start" data-pl="Jak zainstalować">Installation guide</a><a href="https://github.com/DyskHITACHI/T3Pad">GitHub ↗</a></nav>
+</div>
+<section>
+<label for="title" data-pl="Tytuł w src/App.tsx">Title in src/App.tsx</label>
+<input id="title" maxlength="60" value="My first iPad project">
+<article><small data-pl="PODGLĄD">PREVIEW</small><h2 id="heading">My first iPad project</h2>
+<div class="row"><output id="count">2</output><button class="cta" id="add" data-pl="+ Dodaj krok">+ Add step</button></div>
+</article><p><code>setTasksDone(c =&gt; c + 1)</code></p>
+<div class="row"><button id="reset" data-pl="Od początku">Reset</button><a href="https://github.com/DyskHITACHI/T3Pad/blob/main/T3Pad/Services/Filesystem/WorkspaceManager.swift#L544" data-pl="Kod przykładu ↗">Starter source ↗</a></div>
+</section></main>
+<footer><nav><a href="https://github.com/DyskHITACHI/T3Pad/releases/latest" data-pl="Najnowsze wydanie IPA">Latest IPA release</a><a href="https://github.com/DyskHITACHI/T3Pad/discussions" data-pl="Zadaj pytanie">Ask a question</a><a href="https://github.com/DyskHITACHI/T3Pad/issues/new/choose" data-pl="Zgłoś problem">Report a problem</a></nav></footer>
+<script>
+const $=id=>document.getElementById(id), labels=[...document.querySelectorAll('[data-pl]')].map(e=>[e,e.textContent]);
+let pl=false,edited=false;
+function title(){ $('heading').textContent=$('title').value||'…'; }
+function language(p){
+ pl=p;document.documentElement.lang=p?'pl':'en';
+ $('pl').setAttribute('aria-pressed',String(p));$('en').setAttribute('aria-pressed',String(!p));
+ for(const [el,en] of labels)el.textContent=p?el.dataset.pl:en;
+ $('setup').href='https://github.com/DyskHITACHI/T3Pad'+(p?'/blob/main/README.pl.md#instalacja-sidestore--altstore--livecontainer':'#quick-start');
+ if(!edited)$('title').value=p?'Mój pierwszy projekt na iPadzie':'My first iPad project';
+ title();
+}
+$('title').oninput=()=>{edited=true;title()};
+$('add').onclick=()=>$('count').value=String(Number($('count').value)+1);
+$('reset').onclick=()=>{edited=false;$('count').value='2';language(pl)};
+$('pl').onclick=()=>language(true);$('en').onclick=()=>language(false);
+language(new URLSearchParams(location.search).get('lang')==='pl');
+</script>
+</html>

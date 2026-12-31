@@ -18,3 +18,5 @@ These rules apply automatically to every future session and task in this reposit
    - Po wypchnięciu z PC monitoruj `.github/workflows/build-ipa.yml` aż do uzyskania statusu **`completed / success`**, zweryfikuj `T3Pad-unsigned.ipa` + `source.json` i pobierz świeży `T3Pad-unsigned.ipa` na Pulpit Windows (`$env:USERPROFILE\Desktop\T3Pad-unsigned.ipa`).
 
 Use documentation addresses in examples. Keep withdrawn builds out of the OTA feed.
+
+Keep the EN/PL browser example aligned with the starter in WorkspaceManager.swift.
