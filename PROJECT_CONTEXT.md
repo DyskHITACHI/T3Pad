@@ -1,6 +1,6 @@
 # T3Pad - Project Context
 
-- **Wersja:** v1.0.17 (build 17)
+- **Wersja:** sprawdź bieżący wpis w `source.json`. Starsze wycofane paczki pozostają poza katalogiem OTA.
 - **Gałąź:** `main` (repozytorium: `DyskHITACHI/T3Pad`)
 - **Środowisko:** T3Pad na iPadzie 11 (A16, 6 GB RAM, iPadOS 26/27, Swift 6 Strict Concurrency, `iPad Direct` + opcjonalny mostek `PC Host`).
 - **Główne moduły (aktualna mapa):**

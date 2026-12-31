@@ -1,5 +1,9 @@
 # Historia zmian (CHANGELOG)
 
+## Privacy update
+
+Removed machine-specific defaults from Git history and retired old downloads that contained a local address. Use the current release for new installations.
+
 ## [2026-12-16] v1.0.17 (build 17) - LiveAgentStatusBar (Pauza/Zakończ + Powiadomienia), Pulpit PC, Windows (v86 Offline) i 3-trybowe Usage + Cloud Sync
 - **Pasek statusu agenta na żywo (`LiveAgentStatusBar`) + `Pauza / Wznów` & `Zakończ` + Powiadomienia:**
   - Przypięty szklany pasek (Apple Liquid Glass `#available(iOS 26.0, *)`) bezpośrednio nad pigułkami kont w `CodeAndAgentView`: prezentuje bieżącą czynność (`Łączy z A2…`, `Myśli (High)…`, `Czyta…`, `Zapisuje zmiany…`, `Wypycha commit na GitHub…`), licznik sekund (`TimelineView`), numer kroku oraz rozwijaną listę historii kroków z czasami trwania. Po zakończeniu zwija się do kompaktowej pigułki podsumowania.

@@ -1,8 +1,8 @@
 # T3Pad (iPadOS 26 / 27)
 
-Natywny, lokalny workspace AI **T3Pad** zaprojektowany dla **iPad 11 (układ A16, 6 GB RAM, iPadOS 26/27)** w **Swift 6 Strict Concurrency**. Działa samodzielnie na iPadzie bez potrzeby uruchamiania PC, a opcjonalnie łączy się z mostkiem **PC Host Bridge** po LAN lub Tailscale.
+[English](README.md) · **Polski**
 
-> **Język:** [English (README.md)](README.md) | Polski
+Pisz kod na iPadzie, sprawdzaj podgląd TSX i przeglądaj zmiany przed wysłaniem ich na GitHub. Tryb iPad Direct działa samodzielnie. Po sparowaniu komputera możesz pracować też na jego plikach.
 
 ## Główne możliwości
 

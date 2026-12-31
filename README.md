@@ -1,15 +1,13 @@
 # T3Pad
 
+**English** · [Polski](README.pl.md)
+
 [![iPadOS](https://img.shields.io/badge/iPadOS-26%20%2F%2027-0A84FF?logo=apple&logoColor=white)](https://github.com/DyskHITACHI/T3Pad/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20Strict%20Concurrency-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](LICENSE)
 [![CI](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml/badge.svg)](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml)
 
-**Native, local-first AI coding workspace for iPadOS 26 / 27** built in Swift 6 with Apple Liquid Glass, standalone **`iPad Direct`** agent execution, optional **PC Host Bridge** sync, in-browser **`esbuild-wasm`** live TSX/React preview, an offline **`v86`** x86 sandbox, and a native **Remote Desktop** bridge.
-
-Designed for **iPad 11 (A16, 6 GB RAM)** with strict memory guards and zero mandatory cloud backend.
-
-> **Language:** English | [Polski (README.pl.md)](README.pl.md)
+Write code on an iPad, preview TSX changes and review the result before you push. Start in iPad Direct mode or pair a desktop to work with its files.
 
 ---
 
