@@ -15,12 +15,22 @@
       "iconURL": "https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "#3B7DF5",
       "category": "developer",
-      "version": "1.0.19",
-      "versionDate": "2026-12-31T04:01:52Z",
-      "versionDescription": "## T3Pad v1.0.19 (build 19)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore: remove local defaults and document T3Pad setup (a762ebc)\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (7d89551)\n- chore: record end-of-day handoff state for v1.0.17 (f07aef8)\n- feat(v1.0.17): add LiveAgentStatusBar pause/stop + notifications, Pulpit PC, Windows v86 offline sandbox, and 3-mode Usage Cloud Sync (f2c13ae)\n- chore: retry build and verify project context consistency (13d0e78)",
-      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.19/T3Pad-unsigned.ipa",
-      "size": 6262719,
+      "version": "1.0.21",
+      "versionDate": "2026-12-31T04:55:10Z",
+      "versionDescription": "## T3Pad v1.0.21 (build 21)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore(ci): pin workflow actions by SHA and scope token permissions (642c6ae)\n- chore(oss): add OpenSSF Scorecard, Dependabot, roadmap, and remove stale tree dumps (cb6e987)\n- chore: remove local defaults and document T3Pad setup (5956ada)\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (ce56ab5)\n- chore: record end-of-day handoff state for v1.0.17 (8088168)",
+      "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.21/T3Pad-unsigned.ipa",
+      "size": 6262716,
       "versions": [
+        {
+          "version": "1.0.21",
+          "buildVersion": "21",
+          "date": "2026-12-31T04:55:10Z",
+          "downloadURL": "https://github.com/DyskHITACHI/T3Pad/releases/download/v1.0.21/T3Pad-unsigned.ipa",
+          "size": 6262716,
+          "minOSVersion": "26.0",
+          "versionDescription": "## T3Pad v1.0.21 (build 21)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore(ci): pin workflow actions by SHA and scope token permissions (642c6ae)\n- chore(oss): add OpenSSF Scorecard, Dependabot, roadmap, and remove stale tree dumps (cb6e987)\n- chore: remove local defaults and document T3Pad setup (5956ada)\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (ce56ab5)\n- chore: record end-of-day handoff state for v1.0.17 (8088168)",
+          "localizedDescription": "## T3Pad v1.0.21 (build 21)\n\nNatywna kompilacja iPadOS 26/27 (Swift 6 Strict Concurrency, arm64) dla SideStore / LiveContainer.\n\n### Ostatnie zmiany:\n- chore(ci): pin workflow actions by SHA and scope token permissions (642c6ae)\n- chore(oss): add OpenSSF Scorecard, Dependabot, roadmap, and remove stale tree dumps (cb6e987)\n- chore: remove local defaults and document T3Pad setup (5956ada)\n- fix(swift6): use flatMap for optional LLMTokenUsage in parseOpenAIStep (ce56ab5)\n- chore: record end-of-day handoff state for v1.0.17 (8088168)"
+        },
         {
           "version": "1.0.19",
           "buildVersion": "19",
