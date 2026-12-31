@@ -6,6 +6,7 @@
 [![Swift](https://img.shields.io/badge/Swift-6%20Strict%20Concurrency-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](LICENSE)
 [![CI](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml/badge.svg)](https://github.com/DyskHITACHI/T3Pad/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/DyskHITACHI/T3Pad/badge)](https://scorecard.dev/viewer/?uri=github.com/DyskHITACHI/T3Pad)
 
 Write code on an iPad, preview TSX changes and review the result before you push. Start in iPad Direct mode or pair a desktop to work with its files.
 
@@ -13,7 +14,7 @@ Write code on an iPad, preview TSX changes and review the result before you push
 
 **I’m actively developing this project.** [Send me a question, bug report or idea](https://github.com/DyskHITACHI/T3Pad/issues/new/choose) in English or Polish. Include the version, steps and expected result. Remove keys, addresses and personal details. [Report vulnerabilities privately](https://github.com/DyskHITACHI/T3Pad/security/advisories/new).
 
-[Try the starter counter](https://dyskhitachi.github.io/T3Pad/) · [Get the IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Ask a question](https://github.com/DyskHITACHI/T3Pad/discussions)
+[Try the starter counter](https://dyskhitachi.github.io/T3Pad/) · [Get the IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Roadmap](ROADMAP.md) · [Ask a question](https://github.com/DyskHITACHI/T3Pad/discussions)
 
 ## What can I do with an iPad alone?
 

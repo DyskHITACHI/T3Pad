@@ -6,7 +6,7 @@ Pisz kod na iPadzie, sprawdzaj podgląd TSX i przeglądaj zmiany przed wysłanie
 
 **Stale rozwijam ten projekt.** [Napisz do mnie na GitHubie](https://github.com/DyskHITACHI/T3Pad/issues/new/choose) po polsku lub angielsku. Podaj wersję, kroki i oczekiwany wynik. Usuń z logów klucze, adresy i dane osobowe. [Luki bezpieczeństwa zgłoś prywatnie](https://github.com/DyskHITACHI/T3Pad/security/advisories/new).
 
-[Wypróbuj licznik](https://dyskhitachi.github.io/T3Pad/?lang=pl) · [Pobierz IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Zadaj pytanie](https://github.com/DyskHITACHI/T3Pad/discussions)
+[Wypróbuj licznik](https://dyskhitachi.github.io/T3Pad/?lang=pl) · [Pobierz IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Plan rozwoju](ROADMAP.md) · [Zadaj pytanie](https://github.com/DyskHITACHI/T3Pad/discussions)
 
 ## Co zrobisz na samym iPadzie?
 
