@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://t3pad-react.vercel.app/sitemap.xml
