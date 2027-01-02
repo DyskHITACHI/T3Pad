@@ -1,0 +1,33 @@
+name: First iPad run / Pierwszy test na iPadzie
+description: Share a successful run or the first step that blocked you. PL / EN.
+title: "[First run] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Test the native app, not the browser counter. Open Starter React + Tailwind, edit src/App.tsx, open Live Preview and tap “+ Dodaj krok”.
+        Test dotyczy aplikacji na iPadzie. Zmień nagłówek, otwórz Live Preview i stuknij „+ Dodaj krok”.
+        Public report. No personal data, keys, private addresses or logs. Nie podawaj danych prywatnych.
+  - type: input
+    id: version
+    attributes:
+      label: T3Pad version and iPadOS / Wersja T3Pad i iPadOS
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result / Wynik
+      options:
+        - "Updated heading and count 2 → 3 / Nowy nagłówek i licznik 2 → 3"
+        - "Blocked during installation / Problem z instalacją"
+        - "Blocked in editor or preview / Problem z edycją lub podglądem"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What was confusing or useful? / Co było trudne lub przydatne?
+      description: Include your installation method. Podaj sposób instalacji.
+    validations:
+      required: true

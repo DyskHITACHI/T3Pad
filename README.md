@@ -16,6 +16,12 @@ Write code on an iPad, preview TSX changes and review the result before you push
 
 [Try the starter counter](https://dyskhitachi.github.io/T3Pad/) · [Get the IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Roadmap](ROADMAP.md) · [Ask a question](https://github.com/DyskHITACHI/T3Pad/discussions)
 
+[![Browser demo of the starter counter with App.tsx export](docs/demo.jpg)](https://dyskhitachi.github.io/T3Pad/)
+
+**Try it in your browser.** Choose a step of 1 or 5, edit the heading and download the result as a React component. The shared link includes your title and count. Keep private details out of it.
+
+[Report your first iPad run](https://github.com/DyskHITACHI/T3Pad/issues/new?template=first-run.yml) · [Suggest a starter](https://github.com/DyskHITACHI/T3Pad/issues/4)
+
 ## What can I do with an iPad alone?
 
 Imagine a teammate asks you to change a React component while your laptop is at home. In T3Pad you can edit the TSX, run the preview, check the change and push it to a branch. Pair a computer only when you need files or tools on that machine. AI requests go to the provider you configure and may incur charges.

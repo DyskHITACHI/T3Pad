@@ -8,6 +8,12 @@ Pisz kod na iPadzie, sprawdzaj podgląd TSX i przeglądaj zmiany przed wysłanie
 
 [Wypróbuj licznik](https://dyskhitachi.github.io/T3Pad/?lang=pl) · [Pobierz IPA](https://github.com/DyskHITACHI/T3Pad/releases/latest) · [Plan rozwoju](ROADMAP.md) · [Zadaj pytanie](https://github.com/DyskHITACHI/T3Pad/discussions)
 
+[![Demo licznika w przeglądarce z eksportem App.tsx](docs/demo.jpg)](https://dyskhitachi.github.io/T3Pad/?lang=pl)
+
+**Wypróbuj w przeglądarce.** Wybierz krok 1 lub 5, zmień tytuł i pobierz komponent React. Link do przykładu zawiera tytuł i stan licznika. Nie wpisuj prywatnych danych.
+
+[Opisz pierwszy test na iPadzie](https://github.com/DyskHITACHI/T3Pad/issues/new?template=first-run.yml) · [Zaproponuj kolejny przykład](https://github.com/DyskHITACHI/T3Pad/issues/4)
+
 ## Co zrobisz na samym iPadzie?
 
 Załóżmy, że chcesz poprawić komponent React, a laptop został w domu. W T3Pad edytujesz TSX, sprawdzasz efekt w podglądzie i wysyłasz zmiany na gałąź GitHub. Sparuj komputer, gdy potrzebujesz znajdujących się na nim plików lub narzędzi. Zapytania AI trafiają do wybranego dostawcy i mogą być płatne.

@@ -2,17 +2,39 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>T3Pad · Code on iPad</title>
+<title>T3Pad — React & TSX editor for iPad</title>
 <meta name="description" content="Try a small interactive example of the T3Pad starter project, then install the native Swift workspace on iPad.">
+<link rel="canonical" href="https://dyskhitachi.github.io/T3Pad/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="T3Pad — Edit React on your iPad">
+<meta property="og:description" content="Try the counter in your browser, export App.tsx and keep editing in the open-source iPad app.">
+<meta property="og:image" content="https://dyskhitachi.github.io/T3Pad/demo.jpg">
+<meta property="og:url" content="https://dyskhitachi.github.io/T3Pad/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:24px clamp(16px,5vw,60px);font:17px/1.55 system-ui,sans-serif;background:#091322;color:#edf6ff}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:7vh}h1{font-size:clamp(38px,6vw,76px);letter-spacing:-.055em;line-height:1.04;margin:16px 0}p,label{color:#bbcadc}a,small{color:#73d6ff}button,input,.cta{border:1px solid #426280;padding:10px 15px;border-radius:12px;background:#101f36;color:inherit;font:inherit;max-width:100%}button,.cta{cursor:pointer;font-weight:650}button[aria-pressed=true],.cta{color:#07121d;background:#79dbff;text-decoration:none}button:hover,.cta:hover{border-color:white}main{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}section{border:1px solid #314663;padding:24px;border-radius:24px;background:#12243c;min-width:0}input{width:100%;margin:8px 0 20px;font-family:monospace}article{padding:20px;border-radius:16px;background:#071321}h2{overflow-wrap:anywhere;margin:8px 0 18px;font-size:26px}output{color:#79dbff;font-size:32px;font-weight:700}footer{margin:42px 0;border-top:1px solid #314663;padding-top:22px}small{font-weight:650}a{overflow-wrap:anywhere}@media(max-width:780px){main{grid-template-columns:1fr}header{margin-bottom:20px}section{padding:16px}nav{gap:6px}button{padding:9px 11px}}
+
+body{background:radial-gradient(ellipse at 75% 16%,#11294b,transparent 58%),#060d18;min-height:100vh;max-width:1240px}
+header{margin-bottom:clamp(28px,6vh,70px)}header b{font-size:26px;letter-spacing:-.05em;display:flex;align-items:center;gap:12px}
+header img{border-radius:11px}header button{font-size:14px;padding:8px 13px}
+h1{font-size:clamp(40px,5.4vw,70px);text-wrap:balance}main{gap:5vw}
+section{box-shadow:0 24px 80px #0005;background:linear-gradient(140deg,#1b304d,#0c192b);padding:clamp(16px,2.4vw,30px)}
+article{border:1px solid #26415e;background:#060f20}code{color:#86e9ca;font-size:15px}
+small{letter-spacing:.1em;font-size:12px}nav a,.row a{font-size:16px}
+.actions{margin-top:20px;justify-content:flex-start}.actions button{font-size:15px;padding:10px 12px}
+#step{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#step button{font:15px monospace;padding:6px 12px}
+#notice{font-size:14px;overflow-wrap:anywhere}#notice:empty{display:none}
+aside{margin-top:52px;padding:25px 0;border-top:1px solid #314663}aside h2{margin:0}aside p{max-width:780px}
+footer{margin-top:0}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:780px){main{gap:28px}aside{margin-top:28px}header b{font-size:22px}header button{padding:7px 9px}body{font-size:16px}}
 </style>
-<header><b>T3Pad</b><nav><button id="en" aria-pressed="true">English</button><button id="pl" aria-pressed="false">Polski</button></nav></header>
+<header><b><img alt="" width="42" height="42" src="https://raw.githubusercontent.com/DyskHITACHI/T3Pad/main/T3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png">T3Pad</b><nav><button id="en" aria-pressed="true">English</button><button id="pl" aria-pressed="false">Polski</button></nav></header>
 <main><div>
-<small>SWIFT / IPADOS</small>
-<h1 data-pl="Od kodu do podglądu na iPadzie.">From code to preview on iPad.</h1>
+<small>OPEN SOURCE  /  SWIFT  /  iPadOS</small>
+<h1 data-pl="Edytuj React na iPadzie.">Edit React on your iPad.</h1>
 <p data-pl="Edytuj komponent React, sprawdź wynik i wyślij zmiany na GitHub. Pracuj bezpośrednio na iPadzie albo połącz się z własnym komputerem.">Edit a React component, check the result and push your changes to GitHub. Work directly on your iPad or pair it with your computer.</p>
-<p data-pl="Zmień tytuł i dodaj krok. To uproszczona wersja licznika z projektu startowego. Pełny edytor działa w aplikacji na iPadzie.">Change the title and add a step. This web example adapts the starter project’s counter. The full editor runs in the iPad app.</p>
+<p data-pl="W tym demie zmień tytuł i krok licznika. Pobierz App.tsx do swojego projektu React. Pełny edytor wymaga instalacji i podpisania IPA.">Try a new title and step size in this browser demo. Download App.tsx for your React project. The full iPad editor requires signing and installing the IPA.</p>
 <nav><a class="cta" id="setup" href="https://github.com/DyskHITACHI/T3Pad#quick-start" data-pl="Jak zainstalować">Installation guide</a><a href="https://github.com/DyskHITACHI/T3Pad">GitHub ↗</a></nav>
 </div>
 <section>
@@ -20,26 +42,65 @@
 <input id="title" maxlength="60" value="My first iPad project">
 <article><small data-pl="PODGLĄD">PREVIEW</small><h2 id="heading">My first iPad project</h2>
 <div class="row"><output id="count">2</output><button class="cta" id="add" data-pl="+ Dodaj krok">+ Add step</button></div>
-</article><p><code>setTasksDone(c =&gt; c + 1)</code></p>
-<div class="row"><button id="reset" data-pl="Od początku">Reset</button><a href="https://github.com/DyskHITACHI/T3Pad/blob/main/T3Pad/Services/Filesystem/WorkspaceManager.swift#L544" data-pl="Kod przykładu ↗">Starter source ↗</a></div>
+</article><p id="step"><code>setTasksDone(c =&gt; c +</code><button aria-pressed="true" id="one">1</button><button aria-pressed="false" id="five">5</button><code>)</code></p>
+<div class="row"><button id="reset" data-pl="Od początku">Reset</button><a href="https://github.com/DyskHITACHI/T3Pad/blob/main/T3Pad/Services/Filesystem/WorkspaceManager.swift#L573" data-pl="Kod przykładu ↗">Starter source ↗</a></div>
+<div class="row actions"><button class="cta" id="download" data-pl="Pobierz App.tsx">Download App.tsx</button><button id="share" data-pl="Kopiuj link do przykładu">Copy example link</button></div>
+<p role="status" id="notice"></p>
 </section></main>
+<aside><h2 data-pl="Masz iPada? Przetestuj pierwszy projekt.">Have an iPad? Test the starter project.</h2>
+<p data-pl="W aplikacji otwórz Starter React + Tailwind, zmień nagłówek w src/App.tsx i otwórz Live Preview. Czy po stuknięciu „+ Dodaj krok” licznik zmienił się z 2 na 3?">In the app, open Starter React + Tailwind, edit the heading in src/App.tsx and open Live Preview. Did tapping “+ Dodaj krok” change the count from 2 to 3?</p>
+<nav><a href="https://github.com/DyskHITACHI/T3Pad/issues/new?template=first-run.yml" data-pl="Podziel się wynikiem ↗">Share your test result ↗</a><a href="https://github.com/DyskHITACHI/T3Pad/issues/4" data-pl="Zaproponuj kolejny przykład ↗">Suggest another starter ↗</a></nav></aside>
 <footer><nav><a href="https://github.com/DyskHITACHI/T3Pad/releases/latest" data-pl="Najnowsze wydanie IPA">Latest IPA release</a><a href="https://github.com/DyskHITACHI/T3Pad/discussions" data-pl="Zadaj pytanie">Ask a question</a><a href="https://github.com/DyskHITACHI/T3Pad/issues/new/choose" data-pl="Zgłoś problem">Report a problem</a></nav></footer>
 <script>
 const $=id=>document.getElementById(id), labels=[...document.querySelectorAll('[data-pl]')].map(e=>[e,e.textContent]);
-let pl=false,edited=false;
+let pl=false,edited=false,step=1;
+function choose(n){
+ step=n;
+ $('one').setAttribute('aria-pressed',String(n===1));
+ $('five').setAttribute('aria-pressed',String(n===5));
+ $('notice').textContent='';
+}
+$('one').onclick=()=>choose(1);
+$('five').onclick=()=>choose(5);
+$('download').onclick=()=>{
+ const source=['import * as React from "react";','','export default function App() {',
+ '  const [tasksDone, setTasksDone] = React.useState('+$('count').value+');',
+ '  return (','    <main>','      <h1>{'+JSON.stringify($('heading').textContent)+'}</h1>',
+ '      <output>{tasksDone}</output>',
+ '      <button onClick={() => setTasksDone(c => c + '+step+')}>',
+ '        '+$('add').textContent,'      </button>','    </main>','  );','}',''].join('\n');
+ const link=document.createElement('a');
+ link.download='App.tsx';
+ link.href=URL.createObjectURL(new Blob([source],{type:'text/plain;charset=utf-8'}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+};
+$('share').onclick=async()=>{
+ const params=new URLSearchParams({lang:pl?'pl':'en',step,count:$('count').value,title:$('title').value});
+ const url=location.href.split(/[?#]/)[0]+'#'+params;
+ try{await navigator.clipboard.writeText(url);$('notice').textContent=pl?'Skopiowano link z tytułem i licznikiem.':'Copied a link with your title and count.'}
+ catch{$('notice').textContent=url}
+};
 function title(){ $('heading').textContent=$('title').value||'…'; }
 function language(p){
- pl=p;document.documentElement.lang=p?'pl':'en';
+ $('notice').textContent='';pl=p;document.documentElement.lang=p?'pl':'en';
  $('pl').setAttribute('aria-pressed',String(p));$('en').setAttribute('aria-pressed',String(!p));
  for(const [el,en] of labels)el.textContent=p?el.dataset.pl:en;
  $('setup').href='https://github.com/DyskHITACHI/T3Pad'+(p?'/blob/main/README.pl.md#instalacja-sidestore--altstore--livecontainer':'#quick-start');
  if(!edited)$('title').value=p?'Mój pierwszy projekt na iPadzie':'My first iPad project';
  title();
 }
-$('title').oninput=()=>{edited=true;title()};
-$('add').onclick=()=>$('count').value=String(Number($('count').value)+1);
-$('reset').onclick=()=>{edited=false;$('count').value='2';language(pl)};
+$('title').oninput=()=>{edited=true;$('notice').textContent='';title()};
+$('add').onclick=()=>{$('notice').textContent='';$('count').value=String(Number($('count').value)+step)};
+$('reset').onclick=()=>{edited=false;choose(1);$('count').value='2';language(pl)};
 $('pl').onclick=()=>language(true);$('en').onclick=()=>language(false);
-language(new URLSearchParams(location.search).get('lang')==='pl');
+function restore(){
+ const q=new URLSearchParams(location.hash.slice(1));
+ edited=q.has('title');
+ if(edited)$('title').value=q.get('title').slice(0,60);
+ $('count').value=/^[0-9]{1,12}$/.test(q.get('count'))?q.get('count'):'2';
+ choose(q.get('step')==='5'?5:1);
+ language((q.get('lang')||new URLSearchParams(location.search).get('lang'))==='pl');
+}
+window.addEventListener('hashchange',restore);restore();
 </script>
 </html>
